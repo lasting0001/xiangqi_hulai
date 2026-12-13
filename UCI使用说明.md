@@ -24,12 +24,12 @@ C# 版 v2.0.1 及以前直接写裸流，只写 `\n`，v2.0.2 起改为显式 `\
 发布包解压后是"exe + engine 目录"，**必须保持相对位置**：
 
 ```
-HunanSampler.exe                     0.9 MB   主程序（内置先验表）
+hulai.exe                            0.9 MB   主程序（内置先验表）
 engine/Duffish3_bmi2.exe             1.5 MB   取分引擎
 engine/xiangqi-agg20260512.nnue     10.7 MB   引擎权重
 ```
 
-GUI 里直接加载 `HunanSampler.exe`，**不需要装 Python、不需要 .NET SDK**。
+GUI 里直接加载 `hulai.exe`，**不需要装 Python、不需要 .NET SDK**。
 唯一要求是 .NET Framework 4.5+——Win10 / Win11 自带 4.8，开箱即用。
 
 想换引擎、换先验表又不想重新编译时，把文件放到 exe 同级即可，查找顺序是：
@@ -46,7 +46,7 @@ GUI 里直接加载 `HunanSampler.exe`，**不需要装 Python、不需要 .NET 
 **命令行自测**：
 
 ```bash
-printf 'ucci\nisready\nposition startpos\ngo depth 6\nquit\n' | HunanSampler.exe
+printf 'ucci\nisready\nposition startpos\ngo depth 6\nquit\n' | hulai.exe
 ```
 
 正常输出应包含 `ucciok` / `readyok` / `bestmove xxxx`。调试信息全部走 stderr，不会污染协议流。
@@ -187,18 +187,18 @@ Level 3 · Temperature 10 · Depth 12
 
 ### 兵河五四
 1. `引擎` → `引擎管理` → `添加`
-2. 文件选 `HunanSampler.exe`
+2. 文件选 `hulai.exe`
 3. 协议选 **UCI**（也可 UCCI，两者都认）
-4. 确定后引擎列表出现 `Hunan Sampler 2.0`，参数在 `引擎参数` 里调
+4. 确定后引擎列表出现 `hulai 2.0`，参数在 `引擎参数` 里调
 
 ### 象棋巫师（XQWizard）
-象棋巫师走 **UCCI**。`对弈` → `引擎设置` → 浏览到 `HunanSampler.exe`，协议选 UCCI。
+象棋巫师走 **UCCI**。`对弈` → `引擎设置` → 浏览到 `hulai.exe`，协议选 UCCI。
 
 ### Arena
-`Engine` → `Install New Engine…` → 选 `HunanSampler.exe` → 协议点 **UCI** → `OK`。
+`Engine` → `Install New Engine…` → 选 `hulai.exe` → 协议点 **UCI** → `OK`。
 
 ### 弈天 / 其他 UCCI 平台
-按 UCCI 引擎注册，直接指向 `HunanSampler.exe`。
+按 UCCI 引擎注册，直接指向 `hulai.exe`。
 
 ---
 
@@ -220,10 +220,10 @@ Level 3 · Temperature 10 · Depth 12
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 加载后立刻退出 | 只拷了 `HunanSampler.exe`，没拷 `engine\` | 把 `engine\` 一起解压出来，保持相对位置 |
+| 加载后立刻退出 | 只拷了 `hulai.exe`，没拷 `engine\` | 把 `engine\` 一起解压出来，保持相对位置 |
 | GUI 提示「引擎未在预期时间内响应」，日志里却有 `>> ucci` 和 `<< ucciok` | 行尾不被 GUI 认（它按 `#13#10` 切行） | v2.0.2 起已固定输出 `\r\n`；确认用的是新包（`--version` 应显示 2.0.2） |
 | GUI 提示「引擎未在预期时间内响应」，日志里完全没有 `>> ucci` | GUI 没把命令送进来，或进程被拦 | 检查杀软；确认 GUI 里填的是 exe 全路径；看日志里 `stdin 首行 … hex=` |
-| GUI 提示「引擎未在预期时间内响应」 | 加载超时 / 命令没回 / 单步太慢 | 看 `HunanSampler.log`：`>>` 是 GUI 命令、`<<` 是回复、`慢命令` 是卡住协议循环的那条；再跑 `--diag` |
+| GUI 提示「引擎未在预期时间内响应」 | 加载超时 / 命令没回 / 单步太慢 | 看 `hulai.log`：`>>` 是 GUI 命令、`<<` 是回复、`慢命令` 是卡住协议循环的那条；再跑 `--diag` |
 | 日志里 `>> go` 之后紧跟 `watchdog: … 兜底 bestmove` | 引擎卡住/太慢，看门狗接管了 | 这一步的棋会偏弱但合法；查 `engine-err`、`搜索异常`，或把 `Depth` 降下来 |
 | 有 `uciok` 但 `go` 后无 `bestmove` | 找不到引擎或 NNUE 缺失 | 看 stderr 的「引擎 …」路径；也可用同级 `engine\` 覆盖 |
 | 第一步就报 `bestmove 0000` | 无合法着（已被将死/困毙）或 FEN 送错 | 正常行为；FEN 错了看 stderr 的解析告警 |
@@ -265,16 +265,16 @@ Level 3 · Temperature 10 · Depth 12
 
 每次启动都会追加写日志，落点按顺序取第一个可写的：
 
-1. 环境变量 `HUNAN_LOG` 指定的文件或目录（`HUNAN_LOG=off` 关闭）
-2. exe 同级的 `HunanSampler.log`
-3. `%TEMP%\HunanSampler.log`
+1. 环境变量 `HULAI_LOG` 指定的文件或目录（`HULAI_LOG=off` 关闭）
+2. exe 同级的 `hulai.log`
+3. `%TEMP%\hulai.log`
 
 两个可选环境变量（排查用，平时不用设）：
 
 | 变量 | 作用 |
 |---|---|
-| `HUNAN_VERBOSE=1` | 把诊断信息同时写到 stderr。默认只写日志——有的 GUI 把 stderr 并进 stdout 一起读，多写一行就可能搅乱协议流 |
-| `HUNAN_EOL=lf` / `crlf` | 强制协议流行尾。默认 `crlf`；如果日志里出现「握手重发：行尾切换为 lf」之后 GUI 才开始说话，说明它只认 LF，可以固定成 `lf` |
+| `HULAI_VERBOSE=1` | 把诊断信息同时写到 stderr。默认只写日志——有的 GUI 把 stderr 并进 stdout 一起读，多写一行就可能搅乱协议流 |
+| `HULAI_EOL=lf` / `crlf` | 强制协议流行尾。默认 `crlf`；如果日志里出现「握手重发：行尾切换为 lf」之后 GUI 才开始说话，说明它只认 LF，可以固定成 `lf` |
 
 每行格式：`[时:分:秒.毫秒 +从进程内起算的ms] 内容`，其中 `>>` 是 GUI 发来的命令、
 `<<` 是引擎回的行、`!!` 是诊断。第一次读到命令时还会记一行 `stdin 首行 N 字节 hex=…`
@@ -285,8 +285,8 @@ Level 3 · Temperature 10 · Depth 12
 [17:25:34.105 +      11ms] << uciok
 [17:25:34.105 +      11ms] 握手 uci 回复于 11ms（阈值 500ms）
 [17:25:34.105 +      11ms] >> isready
-[17:25:34.123 +      29ms] !! [hunan] 先验表载入 61860 个局面（embedded）
-[17:25:34.125 +      31ms] !! [hunan] 引擎 D:\...\engine\Duffish3_bmi2.exe
+[17:25:34.123 +      29ms] !! [hulai] 先验表载入 61860 个局面（embedded）
+[17:25:34.125 +      31ms] !! [hulai] 引擎 D:\...\engine\Duffish3_bmi2.exe
 [17:25:35.610 +    1516ms] << readyok
 ```
 
@@ -301,7 +301,7 @@ Level 3 · Temperature 10 · Depth 12
 | `stdin 收到 N 字节 hex=` | GUI 实际写进来的原始字节（每个数据块都记） | 没有这一行 = 字节没到进程里 |
 | `stdio … out=char` | stdout 是控制台而不是管道 | v2.0.3 起会自动改走 stderr 管道；若仍是 char，说明 GUI 没重定向输出，无法通信 |
 | `stdio … err=pipe` 且 `out` 不是 pipe | GUI 只接了 stderr | 已自动切换，日志会有 `stdout 不是管道，改用 stderr 管道输出协议` |
-| `握手后 2s 没收到任何命令 … 握手重发：行尾切换为 lf` | 首轮行尾没被认，已自动换一种重发 | 若之后开始有 `>>`，说明该 GUI 只认 LF，可固定 `HUNAN_EOL=lf` |
+| `握手后 2s 没收到任何命令 … 握手重发：行尾切换为 lf` | 首轮行尾没被认，已自动换一种重发 | 若之后开始有 `>>`，说明该 GUI 只认 LF，可固定 `HULAI_EOL=lf` |
 | `stdin 首个数据块 … hex=` / `stdin 收到 … hex=` | GUI 实际发来的原始字节 | `75 63 69 0a` = `uci\n`（UCI）；`75 63 63 69` = `ucci`；出现 `efbbbf` 是 BOM；出现 `00` 夹字节是 UTF-16 |
 | `parent=xxx.exe (pid N)` | 调用我们的棋软进程 | 直接定位是哪个 GUI |
 | 出现 `慢命令 xxx 用时 N ms` | 这条命令把协议循环堵住了 | 只有初始化后补发 `ucinewgame`、引擎重启会短暂出现；持续出现就是异常 |
@@ -310,7 +310,7 @@ Level 3 · Temperature 10 · Depth 12
 **一条命令自检**：
 
 ```bash
-HunanSampler.exe --diag
+hulai.exe --diag
 ```
 
 打印数据/引擎路径与各阶段实测耗时（参数、先验表、引擎+NNUE、试搜索）。参考值：
@@ -328,6 +328,6 @@ HunanSampler.exe --diag
 **版本与黄金数据自检**：
 
 ```bash
-HunanSampler.exe --version     # Hunan Sampler 2.0
-HunanSampler.exe --selftest    # 143 项期望值对拍，不需要引擎
+hulai.exe --version     # hulai 2.0
+hulai.exe --selftest    # 143 项期望值对拍，不需要引擎
 ```

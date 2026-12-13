@@ -56,7 +56,7 @@ cs/                  C# 实现（9 个文件，约 3,700 行，只用 BCL）
   Util.cs            单调时钟 + 运行日志
   Program.cs         入口 / --version / --diag / --selftest
 
-build_cs.bat         一键编译（找系统自带编译器，输出 dist_cs/HunanSampler.exe）
+build_cs.bat         一键编译（找系统自带编译器，输出 dist_cs/hulai.exe）
 tools/
   test_engine.py     协议全面测试（60 项，驱动 exe 走 stdin/stdout）
   convert_book.py    book.pkl -> book.bin(gzip) + 黄金自检数据
@@ -81,12 +81,12 @@ dist_cs/              构建产物（不入库）
 发布包解压后是"exe + engine 目录"，**保持相对位置**：
 
 ```
-HunanSampler.exe                     0.9 MB   主程序（内置先验表）
+hulai.exe                            0.9 MB   主程序（内置先验表）
 engine/Duffish3_bmi2.exe             1.5 MB   取分引擎
 engine/xiangqi-agg20260512.nnue     10.7 MB   引擎权重
 ```
 
-GUI 里加载 `HunanSampler.exe`：兵河五四 / Arena 选 UCI，象棋巫师 / 弈天选 UCCI
+GUI 里加载 `hulai.exe`：兵河五四 / Arena 选 UCI，象棋巫师 / 弈天选 UCCI
 （双协议自动识别，`uci`→`uciok`，`ucci`→`ucciok`）。详见 **`UCI使用说明.md`**。
 
 时间控制：GUI 给的 `movetime` / `wtime btime` 会被真正执行——预算太小自动降深度防超时
@@ -103,15 +103,15 @@ GUI 里加载 `HunanSampler.exe`：兵河五四 / Arena 选 UCI，象棋巫师 /
 - **每条 `go` 必有 `bestmove`**：单步硬上限 = 目标时长 + 1.2 s，到点看门狗直接回一条
   合法着（优先用引擎已搜到的最优着）。日志里会留 `watchdog: gen=N 超过硬上限`。
 
-加载慢、GUI 报「引擎未在预期时间内响应」时：每次运行都会写 `HunanSampler.log`
+加载慢、GUI 报「引擎未在预期时间内响应」时：每次运行都会写 `hulai.log`
 （exe 同级，写不进去就落 `%TEMP%`），里面 `>>` 是 GUI 的命令、`<<` 是引擎的回复、
-`慢命令` 是堵住协议循环的那条、每行带毫秒时间戳；`HunanSampler.exe --diag` 会打印各阶段耗时。
+`慢命令` 是堵住协议循环的那条、每行带毫秒时间戳；`hulai.exe --diag` 会打印各阶段耗时。
 
 ## 5. 构建与验证
 
 ```bash
 python tools/convert_book.py     # book.pkl -> data/book.bin + data/selftest.txt
-build_cs.bat                     # 一次编译 -> dist_cs/HunanSampler.exe
+build_cs.bat                     # 一次编译 -> dist_cs/hulai.exe
 tools\verify_cs.bat              # 构建 + 自检 + 60 项协议测试，一条命令
 ```
 
@@ -124,9 +124,9 @@ tools\verify_cs.bat              # 构建 + 自检 + 60 项协议测试，一条
 
 | 命令 | 验什么 |
 |---|---|
-| `HunanSampler.exe --selftest` | Zobrist（MT19937 逐位复刻 CPython `random`）、53 个局面的哈希与合法着、34 个局面的先验表计数。不需要引擎 |
-| `python tools/test_engine.py --exe dist_cs\HunanSampler.exe` | 60 项协议测试：握手、合法性、infinite/stop、ponder、将死回 0000、重复禁令、历史续接、时间控制、严格 GUI 时序、初始化中 go、无残留进程、协议纯净度 |
-| `HunanSampler.exe --diag` | 各阶段启动耗时，用来判断 GUI 加载超时卡在哪 |
+| `hulai.exe --selftest` | Zobrist（MT19937 逐位复刻 CPython `random`）、53 个局面的哈希与合法着、34 个局面的先验表计数。不需要引擎 |
+| `python tools/test_engine.py --exe dist_cs\hulai.exe` | 60 项协议测试：握手、合法性、infinite/stop、ponder、将死回 0000、重复禁令、历史续接、时间控制、严格 GUI 时序、初始化中 go、无残留进程、协议纯净度 |
+| `hulai.exe --diag` | 各阶段启动耗时，用来判断 GUI 加载超时卡在哪 |
 
 当前状态：自检 **143/143**、协议套件 **60/60**（936 与 65001 两种控制台代码页各跑一遍）。
 
@@ -196,10 +196,27 @@ p       = softmax(logit)
 | 分支 | 内容 |
 |---|---|
 | `main` | C# 实现（v2.0.6）+ 构建/验证工具 + 先验表数据 |
+| `hunan_backup` | 改名前的完整快照（项目名 `xiangqi_hunan`、引擎名 `HunanSampler`），留档用 |
 | `python-runtime` | v1.5 的完整 Python 实现：运行时、离线拟合流程（`dataset/score/fit/policy/eval/selfplay`）、语料与实验数据 |
 
 Python 运行时已从 main 移除（`xq/` 只留 `board.py` 作为测试用的参考实现）。
 需要重跑拟合、重新生成 `book.pkl` 或复现 §1 的验收指标时，切到 `python-runtime` 分支。
+
+### 改名记录
+
+项目与引擎在 2026-12 统一改名，旧名不再使用：
+
+| 旧 | 新 |
+|---|---|
+| 仓库 / 项目名 `xiangqi_hunan` | `xiangqi_hulai` |
+| 引擎 exe `HunanSampler.exe` | `hulai.exe` |
+| UCI/UCCI `id name` `Hunan Sampler` | `hulai` |
+| 日志 `HunanSampler.log` | `hulai.log` |
+| 环境变量 `HUNAN_LOG` / `HUNAN_VERBOSE` / `HUNAN_EOL` / `HUNAN_TEST_HARD_MS` | `HULAI_LOG` / `HULAI_VERBOSE` / `HULAI_EOL` / `HULAI_TEST_HARD_MS` |
+| C# 命名空间 `Hunan` | `Hulai` |
+
+旧仓库地址会由 GitHub 重定向到新地址；改名前的完整版本在 `hunan_backup` 分支。
+**行为与参数没有任何变化**（仍是 v2.0.6），只换名字——自检 143/143、协议套件 60/60 照旧全过。
 
 ## 10. 许可
 
@@ -218,7 +235,7 @@ the Free Software Foundation, either version 3 of the License, or
 本身是 GPL-3.0。发布包内嵌了它的二进制与 NNUE 权重，按 GPL-3.0 分发组合作品时，
 整体必须以同一许可证发布，并提供对应源码：
 
-- 本仓库源码：<https://github.com/lasting0001/xiangqi_hunan>
+- 本仓库源码：<https://github.com/lasting0001/xiangqi_hulai>
 - Duffish3 源码：<https://github.com/lxsgx23/Duffish>
 
 仓库本身**不含**任何第三方二进制（见 `.gitignore`），只有 Release 附件里才有打包好的 zip。

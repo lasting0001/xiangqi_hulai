@@ -17,7 +17,7 @@ dist_cs/
 build/
 
 # 运行 / 构建日志
-HunanSampler.log*
+hulai.log*
 build_cs.log
 verify_cs.log
 

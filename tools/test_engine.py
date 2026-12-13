@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-"""Hunan Sampler 协议全面测试（对 C# 版 exe 跑）。
+"""hulai 协议全面测试（对 C# 版 exe 跑）。
 
 用法：
-    python tools/test_engine.py                                  # 测 dist_cs/HunanSampler.exe
-    python tools/test_engine.py --exe build/pkgtest/HunanSampler.exe
+    python tools/test_engine.py                                  # 测 dist_cs/hulai.exe
+    python tools/test_engine.py --exe build/pkgtest/hulai.exe
     python tools/test_engine.py --fast                            # 跳过慢用例
 
 着法合法性由 xq/board.py 独立校验（它是 Python 参考实现，只留棋盘这一层，
@@ -38,7 +38,7 @@ sys.path.insert(0, str(ROOT))
 
 from xq.board import Board, FILES  # noqa: E402
 
-DEFAULT_EXE = ROOT / "dist_cs" / "HunanSampler.exe"
+DEFAULT_EXE = ROOT / "dist_cs" / "hulai.exe"
 REF_ENGINE = ROOT / "引擎" / "Duffish3" / "Duffish3_bmi2.exe"
 
 # stdout 只允许这些行，出现别的说明调试信息污染了协议流
@@ -603,7 +603,7 @@ def t_protocol_purity(e):
     e.expect("readyok", 10)
     bad = [l for l in e.lines if not ALLOWED_LINE.match(l)]
     assert not bad, f"stdout 出现非协议行: {bad[:3]}"
-    assert not any(l.startswith(("[hunan]", "Traceback")) for l in e.lines), "调试信息跑到 stdout"
+    assert not any(l.startswith(("[hulai]", "Traceback")) for l in e.lines), "调试信息跑到 stdout"
     assert not any("None" in l for l in e.lines), "输出里出现 None，GUI 解析会失败"
     return f"{len(e.lines)} 行输出全部合规"
 
@@ -618,7 +618,7 @@ def t_quit_exit_code(e):
 def t_stderr_has_banner(e):
     e.sync(5)
     time.sleep(0.2)
-    assert any("[hunan]" in l for l in e.err_lines), "stderr 没有诊断信息，排查困难"
+    assert any("[hulai]" in l for l in e.err_lines), "stderr 没有诊断信息，排查困难"
     joined = "\n".join(e.err_lines)
     assert "引擎" in joined, "stderr 未打印引擎路径"
     return f"stderr {len(e.err_lines)} 行诊断（含引擎路径与先验表）"
@@ -642,7 +642,7 @@ def t_two_instances(cmd):
 
 
 def t_chinese_path(exe):
-    base = Path(tempfile.mkdtemp(prefix="hunan 中文 测试 "))
+    base = Path(tempfile.mkdtemp(prefix="hulai 中文 测试 "))
     dst_dir = base / "象棋 引擎 目录"
     dst_dir.mkdir(parents=True, exist_ok=True)
     # 目录版有 _internal 兄弟目录，必须整包复制；单文件版只复制 exe
@@ -829,11 +829,11 @@ def t_newgame_before_ready(cmd):
 def t_watchdog(cmd):
     """硬上限到点必须兜底回 bestmove，且同一代只能有一条。
 
-    用 HUNAN_TEST_HARD_MS 把单步硬上限钉到 250ms，再要一步 movetime 1500：
+    用 HULAI_TEST_HARD_MS 把单步硬上限钉到 250ms，再要一步 movetime 1500：
     正常应该 1.5s 才回，现在必须 0.25s 左右就回，而且之后还能继续正常走子。
     """
     env = dict(os.environ)
-    env["HUNAN_TEST_HARD_MS"] = "250"
+    env["HULAI_TEST_HARD_MS"] = "250"
     e = EngineProc(list(cmd), env=env)
     try:
         e.send("ucci")
@@ -956,10 +956,10 @@ def t_stderr_quiet(cmd):
     """默认不往 stderr 写东西。
 
     有的 GUI 把 stderr 并进 stdout 一起读，我们多写一行诊断就可能把协议流搅乱。
-    所以默认只写日志文件，要 stderr 得显式 HUNAN_VERBOSE=1。
+    所以默认只写日志文件，要 stderr 得显式 HULAI_VERBOSE=1。
     """
     env = dict(os.environ)
-    env.pop("HUNAN_VERBOSE", None)
+    env.pop("HULAI_VERBOSE", None)
     e = EngineProc(list(cmd), env=env)
     try:
         e.send("ucci")
@@ -969,7 +969,7 @@ def t_stderr_quiet(cmd):
         assert not e.err_lines, f"默认 stderr 应为空，实际有 {e.err_lines[:3]}"
     finally:
         e.shutdown()
-    return "默认 stderr 为空（HUNAN_VERBOSE=1 才输出）"
+    return "默认 stderr 为空（HULAI_VERBOSE=1 才输出）"
 
 
 def t_handshake_block(cmd):
@@ -1090,10 +1090,10 @@ def t_isready_first(cmd):
 
 def t_log_file(cmd):
     """日志要能落盘，且包含命令、回复、初始化耗时、握手耗时。"""
-    tmp = Path(tempfile.mkdtemp(prefix="hunan_log_"))
+    tmp = Path(tempfile.mkdtemp(prefix="hulai_log_"))
     logp = tmp / "run.log"
     env = dict(os.environ)
-    env["HUNAN_LOG"] = str(logp)
+    env["HULAI_LOG"] = str(logp)
     try:
         with engine_ctx(list(cmd), env=env, handshake="ucci") as e:
             e.send("position startpos")
@@ -1336,7 +1336,7 @@ def main():
         raise SystemExit(f"找不到 exe: {exe}（先跑 build_cs.bat）")
     cmd = [str(exe)]
     # 测试本身要看 stderr 诊断；"默认安静"由 t_stderr_quiet 单独验证
-    os.environ.setdefault("HUNAN_VERBOSE", "1")
+    os.environ.setdefault("HULAI_VERBOSE", "1")
 
     print(f"目标引擎: {target}")
     print(f"参考引擎: {REF_ENGINE}")

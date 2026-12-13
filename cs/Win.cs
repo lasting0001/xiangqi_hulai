@@ -17,7 +17,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-namespace Hunan
+namespace Hulai
 {
     internal static class Win
     {
@@ -240,7 +240,7 @@ namespace Hunan
                 {
                     string dir = Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                        "HunanSampler",
+                        "hulai",
                         "engine-" + src.Length.ToString("x"));
                     string dest = Path.Combine(dir, fileName);
                     if (File.Exists(dest))

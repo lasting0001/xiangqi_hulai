@@ -45,7 +45,7 @@ if errorlevel 1 (
 
 echo.
 echo === 1/3  version ===
-dist_cs\HunanSampler.exe --version
+dist_cs\hulai.exe --version
 if errorlevel 1 (
   echo.
   echo [FAIL] --version
@@ -54,7 +54,7 @@ if errorlevel 1 (
 
 echo.
 echo === 2/3  selftest (golden data, no engine needed) ===
-dist_cs\HunanSampler.exe --selftest
+dist_cs\hulai.exe --selftest
 if errorlevel 1 (
   echo.
   echo [FAIL] selftest - the C# port does not match the Python reference.
@@ -63,7 +63,7 @@ if errorlevel 1 (
 
 echo.
 echo === 3/3  protocol suite ===
-python -u tools\test_engine.py --exe dist_cs\HunanSampler.exe
+python -u tools\test_engine.py --exe dist_cs\hulai.exe
 if errorlevel 1 (
   echo.
   echo [FAIL] protocol suite

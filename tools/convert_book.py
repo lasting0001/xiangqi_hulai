@@ -141,7 +141,7 @@ def verify(book, keys, offs, moves, counts):
 
 
 def build_selftest(book):
-    lines = ["HUNANSELFTEST\t1"]
+    lines = ["HULAISELFTEST\t1"]
 
     # 1) Zobrist 已知答案：C# 侧 MT19937 移植是否正确，全看这一项
     from xq import board as bmod

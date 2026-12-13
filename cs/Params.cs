@@ -8,7 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace Hunan
+namespace Hulai
 {
     internal sealed class BucketParams
     {

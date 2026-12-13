@@ -8,7 +8,7 @@
 //   * 输入逐行嗅探：先按 UTF-8 严格解码，失败退到本机 ANSI（中文 Windows 是 GBK/936）；
 //     再剥掉 BOM 与 NUL（有的 GUI 会写 BOM，UTF-16LE 的纯 ASCII 命令剥完 NUL 也能用）
 //   * 诊断默认只进日志文件：有的 GUI 会把 stderr 并进 stdout，多写一行就可能把协议流搅乱。
-//     需要 stderr 时设 HUNAN_VERBOSE=1。
+//     需要 stderr 时设 HULAI_VERBOSE=1。
 //   * 启动时把三个标准句柄的类型（pipe / char / console / disk）记下来，
 //     这是判断"我们写的东西到底进了哪根管子"最直接的证据。
 
@@ -20,7 +20,7 @@ using Microsoft.Win32.SafeHandles;
 using System.Threading;
 using System.Text;
 
-namespace Hunan
+namespace Hulai
 {
     internal static class Stdio
     {
@@ -41,7 +41,7 @@ namespace Hunan
         /// <summary>
         /// 协议流行尾。默认 CRLF（Python 版在 Windows 上就是这个）。
         /// 少数 GUI 是按 "\n" 切完直接做字符串相等比较的，那样 "uciok\r" 就不等于 "uciok"，
-        /// 所以留一个可切换的口子：HUNAN_EOL=lf，或由握手重试自动翻转（见 Sampler）。
+        /// 所以留一个可切换的口子：HULAI_EOL=lf，或由握手重试自动翻转（见 Sampler）。
         /// </summary>
         public static string Eol = "\r\n";
 
@@ -89,7 +89,7 @@ namespace Hunan
                 if (!verboseRead)
                 {
                     verboseRead = true;
-                    string v = Environment.GetEnvironmentVariable("HUNAN_VERBOSE");
+                    string v = Environment.GetEnvironmentVariable("HULAI_VERBOSE");
                     verbose = !string.IsNullOrEmpty(v) && v != "0" && v != "false" && v != "off";
                 }
                 return verbose;
@@ -117,7 +117,7 @@ namespace Hunan
                 stdout = null;
             }
 
-            string eol = (Environment.GetEnvironmentVariable("HUNAN_EOL") ?? "").Trim().ToLowerInvariant();
+            string eol = (Environment.GetEnvironmentVariable("HULAI_EOL") ?? "").Trim().ToLowerInvariant();
             if (eol == "lf" || eol == "unix") Eol = "\n";
             else if (eol == "crlf" || eol == "dos") Eol = "\r\n";
 
@@ -306,7 +306,7 @@ namespace Hunan
         }
 
         /// <summary>诊断信息。默认只进日志：有的 GUI 把 stderr 并进 stdout，多写一行就可能
-        /// 把 ucciok 前后的协议流搅乱，所以 stderr 要显式 HUNAN_VERBOSE=1 才写。</summary>
+        /// 把 ucciok 前后的协议流搅乱，所以 stderr 要显式 HULAI_VERBOSE=1 才写。</summary>
         public static void Err(string msg)
         {
             if (Verbose)

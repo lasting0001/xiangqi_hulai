@@ -10,7 +10,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 
-namespace Hunan
+namespace Hulai
 {
     internal sealed class Book
     {

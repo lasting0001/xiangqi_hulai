@@ -11,7 +11,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 
-namespace Hunan
+namespace Hulai
 {
     internal sealed class OptionDef
     {
@@ -43,9 +43,9 @@ namespace Hunan
 
     internal sealed class Sampler
     {
-        public const string Name = "Hunan Sampler";
+        public const string Name = "hulai";
         public const string Version = "2.0.6";
-        public const string Author = "xiangqi_hunan";
+        public const string Author = "xiangqi_hulai";
 
         // 握手必须在 GUI 的超时窗口内回，所以重活全部丢到后台线程
         private const int HandshakeDeadlineMs = 500;
@@ -118,7 +118,7 @@ namespace Hunan
 
         public Dictionary<string, object> Opt;
         public Dictionary<string, BucketParams> Buckets;
-        public Hunan.Book Prior;
+        public Hulai.Book Prior;
         public Random Rng;
         public Random PadRng;
         public Dictionary<int, double> Cost;
@@ -171,7 +171,7 @@ namespace Hunan
             Cancel = new Canceller();
             StopFlag = true;
             Buckets = ParamSet.Defaults();
-            Prior = new Hunan.Book();
+            Prior = new Hulai.Book();
 
             // 看门狗：常驻一个 50ms 粒度的线程，专治"搜索卡住 / 引擎不回"导致整步静默。
             Thread wd = new Thread(Watchdog);
@@ -293,7 +293,7 @@ namespace Hunan
                 // 会话头也放这里：它会做路径探测（DataDir/EngineHint），
                 // 慢盘上可能要几百毫秒，绝不能排在 ucciok 前面。
                 Log.SessionHeader(argv);
-                Stdio.Err("[hunan] v" + Version + " 日志: " + Log.Path);
+                Stdio.Err("[hulai] v" + Version + " 日志: " + Log.Path);
 
                 double t = Clock.NowMs();
                 LoadParams();
@@ -345,13 +345,13 @@ namespace Hunan
             catch (Exception e)
             {
                 Log.Write("init 异常 " + e.GetType().Name + ": " + e.Message);
-                Stdio.Err("[hunan] 初始化异常: " + e.Message);
+                Stdio.Err("[hulai] 初始化异常: " + e.Message);
             }
             finally
             {
                 Ready.Set();
                 Log.Write("init 完成 total=" + F0(Clock.NowMs() - tAll) + "ms");
-                Stdio.Err("[hunan] 初始化完成 " + F0(Clock.NowMs() - tAll) + "ms");
+                Stdio.Err("[hulai] 初始化完成 " + F0(Clock.NowMs() - tAll) + "ms");
             }
         }
 
@@ -371,7 +371,7 @@ namespace Hunan
             }
             catch (Exception e)
             {
-                Stdio.Err("[hunan] 引擎重启失败: " + e.Message);
+                Stdio.Err("[hulai] 引擎重启失败: " + e.Message);
             }
         }
 
@@ -381,7 +381,7 @@ namespace Hunan
             double t = Clock.NowMs();
             bool ok = Ready.Wait(TimeSpan.FromSeconds(timeoutSec));
             Log.Write("等待初始化 " + F0(Clock.NowMs() - t) + "ms ok=" + ok);
-            if (!ok && !quiet) Stdio.Err("[hunan] 初始化超时，退化成合法随机着");
+            if (!ok && !quiet) Stdio.Err("[hulai] 初始化超时，退化成合法随机着");
             return ok;
         }
 
@@ -394,12 +394,12 @@ namespace Hunan
             if (!ok)
             {
                 Log.Write("isready 等满 " + ReadyWaitMs + "ms 仍未就绪，先回 readyok");
-                Stdio.Err("[hunan] isready 等满 " + ReadyWaitMs + "ms 仍未就绪，后续首步会慢");
+                Stdio.Err("[hulai] isready 等满 " + ReadyWaitMs + "ms 仍未就绪，后续首步会慢");
             }
             else if (waited > 300)
             {
                 Log.Write("isready 因初始化等待 " + F0(waited) + "ms");
-                Stdio.Err("[hunan] isready 等待初始化 " + F0(waited) + "ms");
+                Stdio.Err("[hulai] isready 等待初始化 " + F0(waited) + "ms");
             }
         }
 
@@ -425,7 +425,7 @@ namespace Hunan
             }
             catch (Exception e)
             {
-                Stdio.Err("[hunan] params.json 解析失败，用内置默认值: " + e.Message);
+                Stdio.Err("[hulai] params.json 解析失败，用内置默认值: " + e.Message);
             }
         }
 
@@ -433,27 +433,27 @@ namespace Hunan
         {
             if (!OptBool("BookEnabled"))
             {
-                Prior = new Hunan.Book();
+                Prior = new Hulai.Book();
                 return;
             }
             bool auto = string.IsNullOrEmpty(path) || path == "auto";
             if (!auto && !System.IO.File.Exists(path))
             {
                 // 显式指定的文件不存在：告警并关闭先验层，不偷偷换成内置表
-                Stdio.Err("[hunan] 棋谱先验文件不存在: " + path + "，先验层关闭");
-                Prior = new Hunan.Book();
+                Stdio.Err("[hulai] 棋谱先验文件不存在: " + path + "，先验层关闭");
+                Prior = new Hulai.Book();
                 return;
             }
             try
             {
-                Prior = Hunan.Book.Load(path);
-                if (Prior.Loaded) Stdio.Err("[hunan] 先验表载入 " + Prior.States + " 个局面（" + Prior.Source + "）");
-                else Stdio.Err("[hunan] 先验表不可用，先验层关闭");
+                Prior = Hulai.Book.Load(path);
+                if (Prior.Loaded) Stdio.Err("[hulai] 先验表载入 " + Prior.States + " 个局面（" + Prior.Source + "）");
+                else Stdio.Err("[hulai] 先验表不可用，先验层关闭");
             }
             catch (Exception e)
             {
-                Stdio.Err("[hunan] 先验表载入失败: " + e.Message);
-                Prior = new Hunan.Book();
+                Stdio.Err("[hulai] 先验表载入失败: " + e.Message);
+                Prior = new Hulai.Book();
             }
         }
 
@@ -462,14 +462,14 @@ namespace Hunan
             string exe = Win.EngineExe();
             if (string.IsNullOrEmpty(exe) || !System.IO.File.Exists(exe))
             {
-                Stdio.Err("[hunan] 找不到引擎 Duffish3（只能下合法但很弱的随机着）");
-                Stdio.Err("[hunan] 把 engine\\Duffish3_bmi2.exe 放在 exe 同级，或设 XIANGQI_ENGINE_EXE");
+                Stdio.Err("[hulai] 找不到引擎 Duffish3（只能下合法但很弱的随机着）");
+                Stdio.Err("[hulai] 把 engine\\Duffish3_bmi2.exe 放在 exe 同级，或设 XIANGQI_ENGINE_EXE");
                 lock (EngLock) { Eng = null; }
                 return;
             }
             try
             {
-                Stdio.Err("[hunan] 引擎 " + exe);
+                Stdio.Err("[hulai] 引擎 " + exe);
                 double t = Clock.NowMs();
                 string cwd = System.IO.Path.GetDirectoryName(exe);
                 Engine eng = new Engine(exe, cwd, OptInt("Hash"), OptInt("Threads"),
@@ -479,7 +479,7 @@ namespace Hunan
             }
             catch (Exception e)
             {
-                Stdio.Err("[hunan] 引擎启动失败: " + e.Message + "（只能下合法但很弱的随机着）");
+                Stdio.Err("[hulai] 引擎启动失败: " + e.Message + "（只能下合法但很弱的随机着）");
                 lock (EngLock) { Eng = null; }
             }
         }
@@ -645,7 +645,7 @@ namespace Hunan
                       + HandshakeDeadlineMs + "ms）");
             if (el > HandshakeDeadlineMs)
             {
-                Stdio.Err("[hunan] 握手耗时 " + F0(el) + "ms，若 GUI 判超时请检查杀软或改用目录版");
+                Stdio.Err("[hulai] 握手耗时 " + F0(el) + "ms，若 GUI 判超时请检查杀软或改用目录版");
             }
         }
 
@@ -679,7 +679,7 @@ namespace Hunan
             string canon;
             if (!OptCanon.TryGetValue(name.ToLowerInvariant(), out canon))
             {
-                Stdio.Err("[hunan] 未知选项，忽略: " + line);
+                Stdio.Err("[hulai] 未知选项，忽略: " + line);
                 return;
             }
             val = val.Trim();
@@ -743,7 +743,7 @@ namespace Hunan
             }
             catch (Exception e)
             {
-                Stdio.Err("[hunan] 引擎重启失败: " + e.Message);
+                Stdio.Err("[hulai] 引擎重启失败: " + e.Message);
                 StartEngine();
             }
         }
@@ -798,7 +798,7 @@ namespace Hunan
             }
             catch (Exception e)
             {
-                Stdio.Err("[hunan] position 解析失败: " + e.Message + " | " + line);
+                Stdio.Err("[hulai] position 解析失败: " + e.Message + " | " + line);
                 bd = Board.Start();
             }
 
@@ -808,7 +808,7 @@ namespace Hunan
                 if (mv == "0000" || mv == "(none)" || mv == "none" || mv == "null" || mv == "--") continue;
                 if (!Board.IsUciMove(mv))
                 {
-                    Stdio.Err("[hunan] 跳过无法识别的着法: " + mv);
+                    Stdio.Err("[hulai] 跳过无法识别的着法: " + mv);
                     continue;
                 }
                 try
@@ -817,7 +817,7 @@ namespace Hunan
                 }
                 catch (Exception e)
                 {
-                    Stdio.Err("[hunan] 着法 " + mv + " 无法执行（" + e.Message + "），其后着法一并放弃");
+                    Stdio.Err("[hulai] 着法 " + mv + " 无法执行（" + e.Message + "），其后着法一并放弃");
                     break;
                 }
             }
@@ -1106,7 +1106,7 @@ namespace Hunan
                 Cancel.Set();
 
                 Log.Write("watchdog: gen=" + gen + " 超过硬上限，兜底 bestmove " + mv);
-                Stdio.Err("[hunan] 单步搜索超过硬上限，已兜底回 " + mv);
+                Stdio.Err("[hulai] 单步搜索超过硬上限，已兜底回 " + mv);
                 Stdio.Out("bestmove " + mv);
             }
         }
@@ -1121,7 +1121,7 @@ namespace Hunan
             if (initWaitMs > 0 && !EnsureReady(initWaitMs / 1000.0, true))
             {
                 Log.Write("go 时初始化未就绪（已等 " + initWaitMs + "ms），先回合法着");
-                Stdio.Err("[hunan] 初始化未就绪，先回合法着（本步可能偏弱）");
+                Stdio.Err("[hulai] 初始化未就绪，先回合法着（本步可能偏弱）");
                 return RandomLegal();
             }
 
@@ -1222,7 +1222,7 @@ namespace Hunan
                 if (hasBook)
                 {
                     int c = 0;
-                    int mvId = Hunan.Book.MoveId(kept[idx].Move);
+                    int mvId = Hulai.Book.MoveId(kept[idx].Move);
                     for (int i = lo; i < hi; i++)
                     {
                         if (Prior.Moves[i] == mvId)
@@ -1274,12 +1274,12 @@ namespace Hunan
         }
 
         /// <summary>
-        /// 内部自测用：HUNAN_TEST_HARD_MS=200 会把单步硬上限钉死在这个值，
+        /// 内部自测用：HULAI_TEST_HARD_MS=200 会把单步硬上限钉死在这个值，
         /// 用来验证 watchdog 兜底路径（正常使用不要设）。0 = 不干预。
         /// </summary>
         private static int ForcedHardMs()
         {
-            string s = Environment.GetEnvironmentVariable("HUNAN_TEST_HARD_MS");
+            string s = Environment.GetEnvironmentVariable("HULAI_TEST_HARD_MS");
             int v;
             if (!string.IsNullOrEmpty(s) && int.TryParse(s, out v) && v > 0) return v;
             return 0;
@@ -1378,7 +1378,7 @@ namespace Hunan
             if (forcedHard > 0 && waitMode == null)
             {
                 hardMs = forcedHard;
-                Log.Write("HUNAN_TEST_HARD_MS 生效：单步硬上限 " + hardMs + "ms");
+                Log.Write("HULAI_TEST_HARD_MS 生效：单步硬上限 " + hardMs + "ms");
             }
             if (hardMs > 0) Interlocked.Exchange(ref searchDeadlineMs, (long)(Clock.NowMs() + hardMs));
             else Interlocked.Exchange(ref searchDeadlineMs, 0);
@@ -1458,7 +1458,7 @@ namespace Hunan
             catch (Exception e)
             {
                 Log.Write("搜索异常 " + e.GetType().Name + ": " + e.Message);
-                Stdio.Err("[hunan] 搜索异常: " + e.Message);
+                Stdio.Err("[hulai] 搜索异常: " + e.Message);
                 r = RandomLegal();
             }
 
@@ -1629,7 +1629,7 @@ namespace Hunan
                 {
                     // go 自己炸了也必须回一条 bestmove，不能让 GUI 干等
                     Log.Write("go 处理异常 " + e.GetType().Name + ": " + e.Message);
-                    Stdio.Err("[hunan] go 处理异常: " + e.Message);
+                    Stdio.Err("[hulai] go 处理异常: " + e.Message);
                     Stdio.Out("bestmove " + FallbackMove());
                 }
             }
@@ -1665,7 +1665,7 @@ namespace Hunan
                 catch (Exception e)
                 {
                     Log.Write("命令异常 " + e.GetType().Name + ": " + e.Message + " | " + line);
-                    Stdio.Err("[hunan] 命令处理异常: " + e.Message + " | " + line);
+                    Stdio.Err("[hulai] 命令处理异常: " + e.Message + " | " + line);
                 }
                 // 埋点：任何命令把协议循环卡住超过 150ms 都值得记一笔
                 // （GUI 判"未响应"基本都长这样）。isready 例外——它本来就按设计

@@ -2,8 +2,8 @@
 """把 C# 版打成发布包（A 方案：小 exe + engine/ 目录）。
 
 产物：
-    dist_cs/HunanSampler-v2.0-exe.zip
-        HunanSampler.exe
+    dist_cs/hulai-v2.0-exe.zip
+        hulai.exe
         engine/Duffish3_bmi2.exe
         engine/xiangqi-agg20260512.nnue
         使用说明.txt
@@ -20,12 +20,12 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-EXE = ROOT / "dist_cs" / "HunanSampler.exe"
+EXE = ROOT / "dist_cs" / "hulai.exe"
 ENGINE_DIR = ROOT / "引擎" / "Duffish3"
 ENGINE_EXE = ENGINE_DIR / "Duffish3_bmi2.exe"
 NNUE = ENGINE_DIR / "xiangqi-agg20260512.nnue"
 
-README = """Hunan Sampler {ver} — 拟人象棋引擎（C# 单文件版）
+README = """hulai {ver} — 拟人象棋引擎（C# 单文件版）
 =====================================================
 
 这是一个"拟人采样器"，不是强力引擎。它内部调用 Duffish 3 取分，
@@ -34,7 +34,7 @@ README = """Hunan Sampler {ver} — 拟人象棋引擎（C# 单文件版）
 
 目录结构（两个文件都必须在，且保持相对位置）：
 
-    HunanSampler.exe          主程序（约 0.9 MB，内置先验表）
+    hulai.exe                 主程序（约 0.9 MB，内置先验表）
     engine/Duffish3_bmi2.exe  取分引擎（第三方，GPL-3.0）
     engine/xiangqi-agg20260512.nnue
                               引擎权重（10.7 MB）
@@ -46,21 +46,21 @@ README = """Hunan Sampler {ver} — 拟人象棋引擎（C# 单文件版）
 
 在象棋 GUI 里加载
 -----------------
-兵河五四 / Arena：引擎文件选 HunanSampler.exe，协议选 UCI
+兵河五四 / Arena：引擎文件选 hulai.exe，协议选 UCI
 象棋巫师（XQWizard）：协议选 UCCI
-弈天 / 其他 UCCI 平台：按 UCCI 引擎注册，指向 HunanSampler.exe
+弈天 / 其他 UCCI 平台：按 UCCI 引擎注册，指向 hulai.exe
 
 双协议自动识别：收到 uci 回 uciok，收到 ucci 回 ucciok。
 
 自检
 ----
-    HunanSampler.exe --version     版本号
-    HunanSampler.exe --diag        各阶段启动耗时（判断加载是否超时）
-    HunanSampler.exe --selftest    黄金数据自检（Zobrist / 合法着 / 先验表）
+    hulai.exe --version     版本号
+    hulai.exe --diag        各阶段启动耗时（判断加载是否超时）
+    hulai.exe --selftest    黄金数据自检（Zobrist / 合法着 / 先验表）
 
 排障
 ----
-每次运行都会写 HunanSampler.log（exe 同级，写不进去落 %TEMP%）。
+每次运行都会写 hulai.log（exe 同级，写不进去落 %TEMP%）。
 里面 >> 是 GUI 的命令、<< 是引擎的回复，每行带毫秒时间戳。
 
 加载/走子时序（v2.0.2）：协议流行尾固定 CRLF（按 #13#10 切行的棋软才认得出）；
@@ -75,7 +75,7 @@ README = """Hunan Sampler {ver} — 拟人象棋引擎（C# 单文件版）
 ----
 本程序采用 GNU General Public License v3.0。
 内置引擎 Duffish3（https://github.com/lxsgx23/Duffish）同为 GPL-3.0。
-源码：https://github.com/lasting0001/xiangqi_hunan
+源码：https://github.com/lasting0001/xiangqi_hulai
 """
 
 
@@ -93,9 +93,9 @@ def main():
             raise SystemExit("缺少 %s" % p)
 
     ver = version()
-    out = ROOT / "dist_cs" / ("HunanSampler-v%s-exe.zip" % ver)
+    out = ROOT / "dist_cs" / ("hulai-v%s-exe.zip" % ver)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        z.write(EXE, "HunanSampler.exe")
+        z.write(EXE, "hulai.exe")
         z.write(ENGINE_EXE, "engine/Duffish3_bmi2.exe")
         z.write(NNUE, "engine/xiangqi-agg20260512.nnue")
         z.writestr("使用说明.txt", README.format(ver=ver))

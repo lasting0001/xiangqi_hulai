@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 
-namespace Hunan
+namespace Hulai
 {
     internal static class Clock
     {
@@ -20,7 +20,7 @@ namespace Hunan
 
     /// <summary>
     /// 运行日志：GUI 报"引擎未在预期时间内响应"时，靠它定位卡在哪一步。
-    /// 落点按顺序尝试：HUNAN_LOG 环境变量 → exe 同级 HunanSampler.log → %TEMP%。
+    /// 落点按顺序尝试：HULAI_LOG 环境变量 → exe 同级 hulai.log → %TEMP%。
     /// 每条带毫秒时间戳，>2MB 自动轮转。
     /// </summary>
     internal static class Log
@@ -42,7 +42,7 @@ namespace Hunan
 
         private static string[] Candidates()
         {
-            string spec = (Environment.GetEnvironmentVariable("HUNAN_LOG") ?? "").Trim();
+            string spec = (Environment.GetEnvironmentVariable("HULAI_LOG") ?? "").Trim();
             string low = spec.ToLowerInvariant();
             if (low == "off" || low == "0" || low == "false" || low == "no" || low == "none")
             {
@@ -51,14 +51,14 @@ namespace Hunan
             if (spec.Length > 0 && low != "on" && low != "1" && low != "true" && low != "yes")
             {
                 if (low.EndsWith(".log") || low.EndsWith(".txt")) return new string[] { spec };
-                return new string[] { System.IO.Path.Combine(spec, "HunanSampler.log") };
+                return new string[] { System.IO.Path.Combine(spec, "hulai.log") };
             }
             string app = Win.AppDir();
             string tmp = System.IO.Path.GetTempPath();
             return new string[]
             {
-                System.IO.Path.Combine(app, "HunanSampler.log"),
-                System.IO.Path.Combine(tmp, "HunanSampler.log")
+                System.IO.Path.Combine(app, "hulai.log"),
+                System.IO.Path.Combine(tmp, "hulai.log")
             };
         }
 
@@ -131,7 +131,7 @@ namespace Hunan
             Write("engine=" + Win.EngineHint());
             Write("env XIANGQI_DATA_DIR=" + Environment.GetEnvironmentVariable("XIANGQI_DATA_DIR")
                   + " XIANGQI_ENGINE_EXE=" + Environment.GetEnvironmentVariable("XIANGQI_ENGINE_EXE")
-                  + " HUNAN_LOG=" + Environment.GetEnvironmentVariable("HUNAN_LOG"));
+                  + " HULAI_LOG=" + Environment.GetEnvironmentVariable("HULAI_LOG"));
         }
     }
 }

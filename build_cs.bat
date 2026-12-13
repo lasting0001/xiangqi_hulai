@@ -1,6 +1,6 @@
 @echo off
 rem ============================================================================
-rem  Build HunanSampler.exe with the in-box .NET Framework 4.x compiler.
+rem  Build hulai.exe with the in-box .NET Framework 4.x compiler.
 rem  No SDK, no NuGet, no MSBuild: one compiler invocation, one output file.
 rem
 rem  Usage:  build_cs.bat              build + show log + keep window open
@@ -80,7 +80,7 @@ if not exist dist_cs mkdir dist_cs
 echo.
 echo [1/2] compiling ...
 "%CSC%" /nologo /target:exe /platform:anycpu /optimize+ /warn:4 /codepage:65001 ^
-  /out:dist_cs\HunanSampler.exe ^
+  /out:dist_cs\hulai.exe ^
   /reference:"%FWDIR%System.dll" ^
   /reference:"%FWDIR%System.Core.dll" ^
   /resource:data\book.bin,book.bin.gz ^
@@ -93,12 +93,12 @@ if errorlevel 1 (
 )
 
 echo [2/2] done.
-for %%f in ("dist_cs\HunanSampler.exe") do echo       %%~ff  %%~zf bytes
+for %%f in ("dist_cs\hulai.exe") do echo       %%~ff  %%~zf bytes
 
 echo.
 echo next:
-echo   dist_cs\HunanSampler.exe --version
-echo   dist_cs\HunanSampler.exe --selftest
-echo   dist_cs\HunanSampler.exe --diag
-echo   python tools\test_engine.py --exe dist_cs\HunanSampler.exe
+echo   dist_cs\hulai.exe --version
+echo   dist_cs\hulai.exe --selftest
+echo   dist_cs\hulai.exe --diag
+echo   python tools\test_engine.py --exe dist_cs\hulai.exe
 exit /b 0

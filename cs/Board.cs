@@ -18,7 +18,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace Hunan
+namespace Hulai
 {
     /// <summary>MT19937，与 CPython random 模块的 getrandbits(64) 位级一致。</summary>
     internal sealed class Mt19937

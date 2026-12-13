@@ -1,5 +1,5 @@
 // 入口：协议主循环 / --version / --diag / --selftest。
-// 对应 hunan_engine.py 与 xq/uci_engine.py 的 main() / diag()。
+// 对应 Python 版（python-runtime 分支的入口）与 xq/uci_engine.py 的 main() / diag()。
 
 using System;
 using System.Collections.Generic;
@@ -7,7 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 
-namespace Hunan
+namespace Hulai
 {
     internal static class Program
     {
@@ -42,7 +42,7 @@ namespace Hunan
             catch (Exception e)
             {
                 Log.Write("FATAL " + e.GetType().Name + ": " + e.Message);
-                Stdio.Err("[hunan] 致命错误: " + e.GetType().Name + ": " + e.Message);
+                Stdio.Err("[hulai] 致命错误: " + e.GetType().Name + ": " + e.Message);
                 return 1;
             }
             finally
@@ -144,7 +144,7 @@ namespace Hunan
                 return 2;
             }
 
-            Hunan.Book book = Hunan.Book.Load("auto");
+            Hulai.Book book = Hulai.Book.Load("auto");
             int pass = 0;
             int fail = 0;
             int shown = 0;
@@ -226,7 +226,7 @@ namespace Hunan
                             string[] kv = pairs[k].Split(':');
                             if (kv.Length != 2) continue;
                             int want = int.Parse(kv[1], CultureInfo.InvariantCulture);
-                            int got = book.CountOf(bd.Hash, Hunan.Book.MoveId(kv[0]));
+                            int got = book.CountOf(bd.Hash, Hulai.Book.MoveId(kv[0]));
                             if (got != want)
                             {
                                 bad++;
