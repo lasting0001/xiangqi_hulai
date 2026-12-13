@@ -44,7 +44,7 @@ namespace Hulai
     internal sealed class Sampler
     {
         public const string Name = "hulai";
-        public const string Version = "2.0.8";
+        public const string Version = "2.1.0";
         public const string Author = "xiangqi_hulai";
 
         // 握手必须在 GUI 的超时窗口内回，所以重活全部丢到后台线程
@@ -77,6 +77,15 @@ namespace Hulai
         private const int MaxDeltaCp = 300;
         private const int MaxMateDelta = 1500;
 
+        // ---- 换引擎的尺度换算（v2.1.0）----
+        // τ（63~78）是在 Duffish3 的 cp 尺度上拟合的。Pikafish 报的 Δcp 更小更平
+        // （depth 8 / MultiPV 16 中位 Δ≈84，Duffish3 depth 6 / MultiPV 8 中位 Δ≈57），
+        // 直接把它的 Δ 丢进 exp(−Δ/τ) 等于偷偷把温度调高：着法分布明显变散、top1 掉 4pp。
+        // 这个系数把 Δ 换算回 Duffish3 那把尺子，取法是「分布熵对齐」：在留出集
+        // 1800 个局面上令平均熵等于 Duffish3 版基线的 1.436 nat，解得 4.11。
+        // 熵不涉及人类着法，所以这不是拿验收指标反调参数（推导见 docs/技术说明.md §5）。
+        private const double DeltaScale = 4.11;
+
         private static readonly int[] DepthTable = new int[]
         {
             2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16
@@ -91,8 +100,8 @@ namespace Hulai
         {
             new OptionDef("Hash", "spin", "64", 1, 4096, true),
             new OptionDef("Threads", "spin", "1", 1, 32, true),
-            new OptionDef("Depth", "spin", "6", 2, 16, true),
-            new OptionDef("MultiPV", "spin", "8", 2, 24, true),
+            new OptionDef("Depth", "spin", "8", 2, 16, true),
+            new OptionDef("MultiPV", "spin", "16", 2, 32, true),
             new OptionDef("Level", "spin", "2", 1, 3, true),
             new OptionDef("Temperature", "spin", "100", 10, 1000, true),
             new OptionDef("BookWeight", "spin", "-1", -1, 100, true),
@@ -302,7 +311,7 @@ namespace Hulai
                 LoadBook("auto");
                 Log.Write("init 先验表 " + F0(Clock.NowMs() - t) + "ms（" + Prior.States + " 局面）");
 
-                // 关键：等 GUI 把"握手后的第一条命令"发进来，再拉 Duffish3。
+                // 关键：等 GUI 把"握手后的第一条命令"发进来，再拉引擎。
                 // 实测揭棋连线界面 V3.6.5：它收到 uciok 后 ~2ms 就写 isready，而
                 // 那几毫秒我们正在 CreateProcess + 加载 NNUE——它写出的命令会丢，
                 // 我们一个字节都收不到，它等 readyok 3 秒后判「未在预期时间内响应」。
@@ -462,8 +471,9 @@ namespace Hulai
             string exe = Win.EngineExe();
             if (string.IsNullOrEmpty(exe) || !System.IO.File.Exists(exe))
             {
-                Stdio.Err("[hulai] 找不到引擎 Duffish3（只能下合法但很弱的随机着）");
-                Stdio.Err("[hulai] 把 engine\\Duffish3_bmi2.exe 放在 exe 同级，或设 XIANGQI_ENGINE_EXE");
+                Stdio.Err("[hulai] 找不到引擎（只能下合法但很弱的随机着）");
+                Stdio.Err("[hulai] 单文件版内置了 Pikafish，通常不该出现这行；" +
+                          "若确实报错，把 pikafish.exe 放到 exe 同级，或设 XIANGQI_ENGINE_EXE");
                 lock (EngLock) { Eng = null; }
                 return;
             }
@@ -1191,6 +1201,7 @@ namespace Hulai
                 deltas[i] = d;
             }
 
+            // 保险丝仍按引擎原始 cp 判：Δ > 300 的「大漏着」整批剔除
             List<int> keep = new List<int>();
             for (int i = 0; i < deltas.Length; i++)
             {
@@ -1204,6 +1215,9 @@ namespace Hulai
             double tau;
             CurrentParams(out bucket, out T, out wb, out tau);
             double we = 1.0 - wb;
+            // 尺度换算只对 Pikafish 生效：Duffish3 这条链路（multi 版 / 用户自备引擎）
+            // 的 Δcp 本来就是 τ 拟合时那把尺子，再乘就成了改温度。
+            double dscale = eng.IsDuffish ? 1.0 : DeltaScale;
 
             int lo = 0;
             int hi = 0;
@@ -1232,11 +1246,11 @@ namespace Hulai
                         }
                     }
                     double lb = Math.Log((c + 1.0) / (total + 1.0 * keep.Count));
-                    z[k] = (wb * lb - (we / tau) * deltas[idx]) / T;
+                    z[k] = (wb * lb - (we / tau) * (deltas[idx] * dscale)) / T;
                 }
                 else
                 {
-                    z[k] = (-(we / tau) * deltas[idx]) / T;
+                    z[k] = (-(we / tau) * (deltas[idx] * dscale)) / T;
                 }
             }
 

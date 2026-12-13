@@ -1,10 +1,13 @@
-// Duffish3 UCI 封装：常驻进程 + 读线程 + 超时重拉 + MultiPV 解析。
+// 打分引擎的 UCI 封装：常驻进程 + 读线程 + 超时重拉 + MultiPV 解析。
 // 对应 xq/uci.py。
 //
 // 教训（照抄 Python 版的结论）：
-//   * 绝不为每次调用起进程（Windows 下 CreateProcess + 10.7MB NNUE 加载 300-600ms）
+//   * 绝不为每次调用起进程（Windows 下 CreateProcess + 10MB 级 NNUE 加载 300-600ms）
 //   * 常驻进程，靠 isready/readyok 做同步屏障
 //   * 管道读必须带超时，否则引擎卡死会拖死整个批处理
+//
+// v2.1.0 起打分引擎换 Pikafish（传统版），但这里刻意不写死引擎品牌：
+// 只从 `id name` 里认家族，用来决定"要不要发 usemillisec 这种厂商私有选项"。
 
 using System;
 using System.Collections.Concurrent;
@@ -65,6 +68,10 @@ namespace Hulai
         public double Timeout;
         public int Multipv;
         public int Calls;
+
+        /// <summary>`id name` 报上来的引擎名（Pikafish 2024-07-24 / Duffish3 ...）。
+        /// 用来判断厂商私有选项，不参与打分逻辑。</summary>
+        public string EngineId;
 
         /// <summary>最近一次分析里引擎给出的首选着。搜索卡住时 watchdog 拿它兜底，
         /// 比"随便挑一个合法着"强得多。</summary>
@@ -138,17 +145,50 @@ namespace Hulai
 
             Send("uci");
             Log.Write("engine: sent uci");
-            Expect("uciok", Clock.NowMs() + StartTimeoutSec * 1000.0);
-            Log.Write("engine: uciok");
+            EngineId = Handshake(Clock.NowMs() + StartTimeoutSec * 1000.0);
+            Log.Write("engine: uciok id=" + (EngineId == null ? "(未知)" : EngineId));
             Send("setoption name Hash value " + HashMb);
             Send("setoption name Threads value " + Threads);
             SetMultipv(multipv);
-            Send("setoption name usemillisec value true");
+            // Duffish3 的私有选项：让 wtime/btime 按毫秒解释。别的引擎没有这个选项，
+            // 发了它会在 stdout 回一行 "No such option"，虽然被 Expect 跳过不影响功能，
+            // 但没必要往协议流里塞噪声，所以按家族门控。
+            if (IsDuffish) Send("setoption name usemillisec value true");
             Sync();
 
             // 冒烟：一条深度 4 的搜索，确认 NNUE 正常
             List<Candidate> r = Analyse(Board.StartFen, 4, 1, null, null, 8000.0);
             if (r.Count == 0) throw new EngineError("engine smoke test failed");
+
+            // 冒烟会把开局局面的置换表条目留在表里，让"同一局面的第一次真实搜索"
+            // 与"冷启动搜索"给出不同的分（Pikafish 在浅深度上尤其敏感：同一局面
+            // 重搜一次 cp 能差几十）。清一次表，保证第一手棋与出厂标定一致。
+            NewGame();
+        }
+
+        /// <summary>发完 uci 后一路读到 uciok，顺手把 `id name` 记下来。</summary>
+        private string Handshake(double deadlineMs)
+        {
+            string id = null;
+            while (true)
+            {
+                string line = ReadLine(deadlineMs, 1000);
+                if (line.StartsWith("uciok")) return id;
+                if (id == null && line.StartsWith("id name "))
+                {
+                    id = line.Substring("id name ".Length).Trim();
+                }
+            }
+        }
+
+        /// <summary>Duffish 家族（有 usemillisec 之类的私有选项）。</summary>
+        public bool IsDuffish
+        {
+            get
+            {
+                if (string.IsNullOrEmpty(EngineId)) return true; // 认不出来就按老引擎发
+                return EngineId.IndexOf("duffish", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
         }
 
         private void Pump()
@@ -461,6 +501,9 @@ namespace Hulai
             if (c.Mate.HasValue)
             {
                 int m = c.Mate.Value;
+                // Pikafish 会把"按棋规当场判负"的局面报成 `score mate 0`（= -VALUE_MATE），
+                // 长将/长捉就落在这里。它是最差分，不是"零步杀"，别让指数把它当成 +9000。
+                if (m == 0) return -9000;
                 return m > 0 ? 9000 - Math.Abs(m) * 10 : -9000 + Math.Abs(m) * 10;
             }
             return c.Cp.HasValue ? c.Cp.Value : 0;

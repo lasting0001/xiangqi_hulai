@@ -123,11 +123,11 @@ namespace Hulai
 
             // 句柄体检：GUI 到底给了我们什么管子。pipe = 正常；char/console = 写进控制台
             // 屏幕了（GUI 永远收不到）；invalid = 没给。
-            // 协议管道不能被我们自己的子进程（Duffish3）继承。
+            // 协议管道不能被我们自己的子进程（打分引擎）继承。
             // GUI 建管道时通常带 HANDLE_FLAG_INHERIT，而 Process.Start 是
             // bInheritHandles=TRUE——子进程会把我们这根管子也一起继承过去。
             // 实测现象：GUI 日志明确写了「发送就绪检查」，我们这边一个字节都没收到，
-            // 而它发出的时刻正好是我们在拉 Duffish3 的那几毫秒。先把继承位清掉。
+            // 而它发出的时刻正好是我们在拉引擎的那几毫秒。先把继承位清掉。
             ClearInherit(STD_INPUT_HANDLE, "in");
             ClearInherit(STD_OUTPUT_HANDLE, "out");
             ClearInherit(STD_ERROR_HANDLE, "err");

@@ -7,7 +7,8 @@ Thumbs.db
 # WorkBuddy 本地目录
 .workbuddy/
 
-# 第三方引擎二进制 / NNUE 权重：不随仓库分发，自行放进 引擎/Duffish3/
+# 第三方引擎二进制 / NNUE 权重：不随仓库分发，自行放进 引擎/ 下
+引擎/Pikafish传统版/
 引擎/Duffish3/
 *.exe
 *.nnue

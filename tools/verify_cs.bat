@@ -1,9 +1,10 @@
 @echo off
 rem ============================================================================
 rem  One-shot verification for the C# build.
-rem    1) compile with the in-box .NET Framework compiler
+rem    1) compile (single-file: engine embedded) with the in-box compiler
 rem    2) golden-data self test (Zobrist / legal moves / prior table)
 rem    3) full UCI-UCCI protocol suite (60 items)
+rem    4) sampler fidelity: exe 的落子分布 vs 模型公式的预测分布
 rem
 rem  Usage:  tools\verify_cs.bat
 rem  Exit code 0 means everything passed.
@@ -35,7 +36,7 @@ endlocal & exit /b %RC%
 
 
 :main
-echo === 0/3  build ===
+echo === 0/4  build (single file) ===
 call build_cs.bat --no-pause
 if errorlevel 1 (
   echo.
@@ -44,7 +45,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo === 1/3  version ===
+echo === 1/4  version ===
 dist_cs\hulai.exe --version
 if errorlevel 1 (
   echo.
@@ -53,7 +54,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo === 2/3  selftest (golden data, no engine needed) ===
+echo === 2/4  selftest (golden data, no engine needed) ===
 dist_cs\hulai.exe --selftest
 if errorlevel 1 (
   echo.
@@ -62,11 +63,20 @@ if errorlevel 1 (
 )
 
 echo.
-echo === 3/3  protocol suite ===
+echo === 3/4  protocol suite ===
 python -u tools\test_engine.py --exe dist_cs\hulai.exe
 if errorlevel 1 (
   echo.
   echo [FAIL] protocol suite
+  exit /b 1
+)
+
+echo.
+echo === 4/4  sampler fidelity (distribution vs formula) ===
+python -u tools\test_sampler_dist.py --exe dist_cs\hulai.exe
+if errorlevel 1 (
+  echo.
+  echo [FAIL] sampler fidelity
   exit /b 1
 )
 

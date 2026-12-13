@@ -39,7 +39,9 @@ sys.path.insert(0, str(ROOT))
 from xq.board import Board, FILES  # noqa: E402
 
 DEFAULT_EXE = ROOT / "dist_cs" / "hulai.exe"
-REF_ENGINE = ROOT / "引擎" / "Duffish3" / "Duffish3_bmi2.exe"
+REF_ENGINE = ROOT / "引擎" / "Pikafish传统版" / "Pikafish传统版.exe"
+# 单文件版把引擎解包成这个名字（见 cs/Win.cs EmbeddedEngineName）
+ENGINE_PROC = "pikafish.exe"
 
 # stdout 只允许这些行，出现别的说明调试信息污染了协议流
 ALLOWED_LINE = re.compile(
@@ -237,8 +239,8 @@ def t_option_defaults(e):
     expect = {
         "Hash": ("spin", "64", "1", "4096"),
         "Threads": ("spin", "1", "1", "32"),
-        "Depth": ("spin", "6", "2", "16"),
-        "MultiPV": ("spin", "8", "2", "24"),
+        "Depth": ("spin", "8", "2", "16"),
+        "MultiPV": ("spin", "16", "2", "32"),
         "Level": ("spin", "2", "1", "3"),
         "Temperature": ("spin", "100", "10", "1000"),
         "BookWeight": ("spin", "-1", "-1", "100"),
@@ -389,57 +391,95 @@ def t_banmoves(e):
     return f"禁 {mv1} 后改走 {mv2}"
 
 
+def _perp_board():
+    bd = Board.from_fen(PERP_FEN)
+    for m in PERP_CYCLE.split():
+        bd.apply_uci(m)
+    return bd
+
+
+def _repeat_times(bd, mv):
+    """走 mv 之后该局面出现过几次（≥3 就是违规重复）。"""
+    after = bd.copy()
+    after.apply_uci(mv)
+    return bd.history.count(after.hash) + 1
+
+
 def t_repeat_ban(e):
-    """重复禁令：同一局面第 N 次出现时不许再走，N 默认 3。"""
+    """重复禁令：默认 N=3 时不许走出第 3 次重复。
+
+    v2.1.0 换了打分引擎（Pikafish），它自带棋规层：长将/长捉在它自己的评分里
+    就是判负（实测把这个局面里的长将着报成 `score mate 0`，即 -MATE），
+    所以旧版那条「Duffish3 爱走长将、由采样层拦下」的剧本不会再出现了。
+    RepeatBan 因此退成**第二道保险**：对外只能验不变量，不能验"引擎想吃禁令"。
+
+    验三件事：
+      1. 默认 N=3：从一个已重复 2 次的局面走出去，不得造成第 3 次重复
+      2. N=0：开关确实关闭（info string 回报 rep=0），且仍返回合法着
+      3. 候选被 banmoves 压到一个长将着时，N=3 也只能返回合法着
+         （"全被禁走原候选"是刻意的兜底：宁可犯规也不能不出子）
+    """
+    bd = _perp_board()
+
+    # 1) 默认 N=3，不限定候选：独立棋盘复核重复次数
     e.send("ucinewgame")
-    e.sync()
-    # 关闭禁令：引擎应该照旧选长将（这一步在 depth 6 下是唯一候选）
-    e.send("setoption name RepeatBan value 0")
-    e.sync()
-    e.send(f"position fen {PERP_FEN} moves {PERP_CYCLE}")
-    mv_off, _ = go_and_wait(e, "go depth 6", 30)
-    assert mv_off == PERP_REPEAT_MOVE, \
-        f"RepeatBan=0 时应走长将 {PERP_REPEAT_MOVE}，实际 {mv_off}"
-    # 打开禁令：必须变着
     e.send("setoption name RepeatBan value 3")
     e.sync()
     e.send(f"position fen {PERP_FEN} moves {PERP_CYCLE}")
     mv_on, got = go_and_wait(e, "go depth 6", 30)
-    assert mv_on != PERP_REPEAT_MOVE, f"RepeatBan=3 时仍走了 {PERP_REPEAT_MOVE}"
     assert info_field(got, "rep") == "3", "info string 未回报 rep=3"
-    # 用本仓库棋盘独立复核：走出来这步不能造成第 3 次重复
-    bd = Board.from_fen(PERP_FEN)
-    for m in PERP_CYCLE.split():
-        bd.apply_uci(m)
     assert mv_on in set(bd.gen_moves()), f"{mv_on} 不在合法着里"
-    after = bd.copy()
-    after.apply_uci(mv_on)
-    times = bd.history.count(after.hash) + 1
-    assert times < 3, f"{mv_on} 走完是第 {times} 次重复，仍属违规"
-    return f"关闭→{mv_off}，开启→{mv_on}（重复 {times} 次 < 3）"
+    times = _repeat_times(bd, mv_on)
+    assert times < 3, f"默认 N=3 时走出了第 {times} 次重复：{mv_on}"
+
+    # 2) N=0：开关关闭
+    e.send("ucinewgame")
+    e.send("setoption name RepeatBan value 0")
+    e.sync()
+    e.send(f"position fen {PERP_FEN} moves {PERP_CYCLE}")
+    mv_off, got0 = go_and_wait(e, "go depth 6", 30)
+    assert info_field(got0, "rep") == "0", "info string 未回报 rep=0"
+    assert mv_off in set(bd.gen_moves()), f"{mv_off} 不在合法着里"
+
+    # 3) 候选被压成一个长将着 + N=3：仍然要给出一条合法着
+    others = [m for m in bd.gen_moves() if m != PERP_REPEAT_MOVE]
+    e.send("ucinewgame")
+    e.send("setoption name RepeatBan value 3")
+    e.sync()
+    e.send("banmoves " + " ".join(others))
+    e.send(f"position fen {PERP_FEN} moves {PERP_CYCLE}")
+    mv_forced, got2 = go_and_wait(e, "go depth 6", 30)
+    assert info_field(got2, "rep") == "3"
+    assert mv_forced in set(bd.gen_moves()), f"兜底返回了非法着 {mv_forced}"
+    e.send("banmoves")
+
+    return (f"N=3→{mv_on}（重复 {times} 次）/ N=0→{mv_off} / 候选全禁→{mv_forced}")
 
 
 def t_repeat_ban_boundary(e):
-    """RepeatBan 边界：N=4 放行第 3 次重复、N=3 禁止、N=0 关闭。
+    """RepeatBan 边界：N 的定义是「走成第 N 次重复就不许走」。
 
-    原来是直接 import Python 版的 Sampler 调 _repeat_ban 测边界；Python 运行时
-    已随 v2.0 移除，改成驱动 exe 跑三种 N，验的是产品行为而不是某份代码。
+    N=4 放行第 3 次重复、N=3 禁止、N=0 关闭。对外的观测面只有三样：
+    返回的着法、独立复核的重复次数、info string 里的 rep=N。
     """
+    bd = _perp_board()
     out = {}
     for n in (4, 3, 0):
         e.send("ucinewgame")
-        e.sync()
         e.send(f"setoption name RepeatBan value {n}")
         e.sync()
         e.send(f"position fen {PERP_FEN} moves {PERP_CYCLE}")
-        mv, _ = go_and_wait(e, "go depth 6", 30)
-        out[n] = mv
-    assert out[4] == PERP_REPEAT_MOVE, \
-        f"N=4 时应放行第 3 次重复 {PERP_REPEAT_MOVE}，实际 {out[4]}"
-    assert out[3] != PERP_REPEAT_MOVE, f"N=3 时仍走了 {PERP_REPEAT_MOVE}"
-    assert out[0] == PERP_REPEAT_MOVE, \
-        f"N=0 时应关闭禁令，实际 {out[0]}"
-    return f"N=4→{out[4]} / N=3→{out[3]} / N=0→{out[0]}"
+        mv, got = go_and_wait(e, "go depth 6", 30)
+        assert info_field(got, "rep") == str(n), f"N={n} 时 info string rep 不符"
+        assert mv in set(bd.gen_moves()), f"N={n} 返回了非法着 {mv}"
+        times = _repeat_times(bd, mv)
+        if n >= 1:
+            assert times < n, f"N={n} 时走了第 {times} 次重复"
+        out[n] = (mv, times)
+    e.send("setoption name RepeatBan value 3")
+    e.sync()
+    return (f"N=4→{out[4][0]} / N=3→{out[3][0]} / N=0→{out[0][0]}"
+            f"（N=3 时重复 {out[3][1]} 次 < 3）")
 
 
 def t_history_rebuild(e):
@@ -691,7 +731,7 @@ def count_process(name):
 
 
 def t_no_orphan(cmd):
-    before = count_process("Duffish3_bmi2.exe")
+    before = count_process(ENGINE_PROC)
     e = EngineProc(list(cmd))
     e.send("uci")
     e.expect("uciok", 40)
@@ -700,13 +740,13 @@ def t_no_orphan(cmd):
     go_and_wait(e, "go depth 4", 30)
     e.quit(5)
     time.sleep(1.5)
-    after = count_process("Duffish3_bmi2.exe")
+    after = count_process(ENGINE_PROC)
     assert after <= before, f"quit 后残留 {after - before} 个引擎进程"
-    return "退出后无残留 Duffish3 进程"
+    return "退出后无残留 %s 进程" % ENGINE_PROC
 
 
 def t_kill_no_orphan(cmd):
-    before = count_process("Duffish3_bmi2.exe")
+    before = count_process(ENGINE_PROC)
     e = EngineProc(list(cmd))
     e.send("uci")
     e.expect("uciok", 40)
@@ -714,7 +754,7 @@ def t_kill_no_orphan(cmd):
     e.p.kill()
     e.p.wait(timeout=5)
     time.sleep(2.0)
-    after = count_process("Duffish3_bmi2.exe")
+    after = count_process(ENGINE_PROC)
     assert after <= before, f"强杀后残留 {after - before} 个引擎进程"
     return "GUI 直接杀进程也不会留下僵尸引擎"
 
@@ -1113,7 +1153,7 @@ def t_diag(cmd):
     r = subprocess.run(list(cmd) + ["--diag"], capture_output=True, timeout=180)
     text = (r.stdout or b"").decode("utf-8", errors="replace")
     assert r.returncode == 0, f"退出码 {r.returncode}: {text[-300:]}"
-    for token in ("合计", "引擎NNUE", "试搜索"):
+    for token in ("合计", "引擎就绪", "试搜索"):
         assert token in text, f"--diag 输出缺 {token!r}: {text[-300:]}"
     return "--diag 打印各阶段耗时，可用来自查加载是否超时"
 
@@ -1325,11 +1365,18 @@ def ref_engine_probe(fen, depth=6, multipv=8):
 
 
 def main():
+    global REF_ENGINE, ENGINE_PROC
     ap = argparse.ArgumentParser()
     ap.add_argument("--exe", default=str(DEFAULT_EXE))
     ap.add_argument("--fast", action="store_true", help="跳过复制到临时目录等慢用例")
+    ap.add_argument("--ref-engine", default=str(REF_ENGINE),
+                    help="参考引擎（应与被测 exe 实际使用的引擎一致）")
+    ap.add_argument("--engine-proc", default=ENGINE_PROC,
+                    help="打分引擎的进程名，用来判残留（默认单文件版解包出来的 pikafish.exe）")
     args = ap.parse_args()
 
+    REF_ENGINE = Path(args.ref_engine)
+    ENGINE_PROC = args.engine_proc
     exe = Path(args.exe).resolve()
     target = str(exe)
     if not exe.exists():
@@ -1344,7 +1391,7 @@ def main():
 
     # 参考最优着：直接用 Duffish3，depth 6
     ref_top, _ = ref_engine_probe(START_FEN, depth=6, multipv=1)
-    _, ref_cands = ref_engine_probe(MATE_IN_1_FEN, depth=6, multipv=8)
+    _, ref_cands = ref_engine_probe(MATE_IN_1_FEN, depth=6, multipv=16)
 
     results = []
 

@@ -66,7 +66,9 @@ namespace Hulai
 
             Stdio.Out(Sampler.Name + " " + Sampler.Version);
             Stdio.Out("exe      " + Win.ExePath());
-            Stdio.Out("mode     csharp（.NET Framework，无自解压）");
+            Stdio.Out("mode     csharp " + (Win.HasResource(Win.EmbeddedEngineName)
+                      ? "单文件（引擎与先验表都已内嵌）"
+                      : "多文件（引擎在同级 engine/ 目录）"));
             Stdio.Out("data     " + Win.DataDir());
             Stdio.Out("engine   " + Win.EngineExe());
             Stdio.Out("log      " + Log.Path);
@@ -83,7 +85,7 @@ namespace Hulai
 
             Stdio.Out("参数     " + Pad6(t1 - t0) + " ms");
             Stdio.Out("先验表   " + Pad6(t2 - t1) + " ms（" + s.Prior.States + " 局面）");
-            Stdio.Out("引擎NNUE " + Pad6(t3 - t2) + " ms");
+            Stdio.Out("引擎就绪 " + Pad6(t3 - t2) + " ms（含 NNUE 载入）");
 
             if (s.Eng != null)
             {
@@ -102,7 +104,7 @@ namespace Hulai
             {
                 Stdio.Out("引擎未启动：只能走合法随机着");
             }
-            Stdio.Out("合计     " + Pad6(t3 - t0) + " ms（C# 版无进程自解包，冷启动通常 < 100 ms）");
+            Stdio.Out("合计     " + Pad6(t3 - t0) + " ms（首次运行含引擎解包，之后通常 < 100 ms）");
             Stdio.Out("");
             Stdio.Out("GUI 报「引擎未在预期时间内响应」时，看日志里每条命令的 +ms：");
             Stdio.Out("  " + Log.Path);

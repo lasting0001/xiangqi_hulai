@@ -1,19 +1,19 @@
 #!/usr/bin/env python
-"""把 C# 版打成发布包（A 方案：小 exe + engine/ 目录）。
+"""把 C# 单文件版打成发布包。
 
 产物：
-    dist_cs/hulai-v{版本}-exe.zip
-        hulai.exe
-        engine/Duffish3_bmi2.exe
-        engine/xiangqi-agg20260512.nnue
+    dist_cs/hulai-v{版本}-single-exe.zip
+        hulai.exe           主程序（先验表 + Pikafish 引擎都内嵌）
         使用说明.txt        (UTF-8 with BOM，记事本直接打开不乱码)
+
+v2.1.0 起发布包只有一个 exe：打分引擎用 Pikafish 传统版，它的 NNUE 权重在
+自己的 exe 里，所以「引擎 + 权重 + 先验表」全都能塞进 hulai.exe，解压即用，
+不需要 engine/ 目录，也不需要 .nnue 文件。
 
 说明书正文在 docs/使用说明.txt（纯文本，独立维护），这里只负责：
 读它 -> 把首行版本号对齐到 cs/Sampler.cs -> 加 BOM 塞进 zip。
-改文案不用动这个脚本，改那一个 txt 就够了。
 
-引擎二进制与 NNUE 不入库（.gitignore），只从本机 引擎/Duffish3/ 取，
-所以这个脚本只在能拿到引擎的机器上跑得通。
+引擎二进制不入库（.gitignore），所以这个脚本只在能拿到它的机器上跑得通。
 
 用法：
     python tools/pack_cs.py            # 用 cs/Sampler.cs 里的 Version
@@ -25,12 +25,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EXE = ROOT / "dist_cs" / "hulai.exe"
-ENGINE_DIR = ROOT / "引擎" / "Duffish3"
-ENGINE_EXE = ENGINE_DIR / "Duffish3_bmi2.exe"
-NNUE = ENGINE_DIR / "xiangqi-agg20260512.nnue"
 MANUAL = ROOT / "docs" / "使用说明.txt"
 
 VERSION_IN_MANUAL = re.compile(r"(?m)^hulai (\d+\.\d+(?:\.\d+)?)")
+# 单文件版下限：0.9 MB 主程序 + 1.2 MB 引擎。小于它就说明编成了 multi 布局。
+SINGLE_MIN_BYTES = 1700 * 1024
 
 
 def version():
@@ -56,22 +55,27 @@ def manual_text(ver):
 
 
 def main():
-    for p in (EXE, ENGINE_EXE, NNUE, MANUAL):
+    for p in (EXE, MANUAL):
         if not p.exists():
             raise SystemExit("缺少 %s" % p)
 
+    size = EXE.stat().st_size
+    if size < SINGLE_MIN_BYTES:
+        raise SystemExit("hulai.exe 只有 %d 字节，不像单文件版（引擎没内嵌）。"
+                         "先跑 build_cs.bat（默认 single 布局）。" % size)
+
     ver = version()
     txt = manual_text(ver)
-    out = ROOT / "dist_cs" / ("hulai-v%s-exe.zip" % ver)
+    out = ROOT / "dist_cs" / ("hulai-v%s-single-exe.zip" % ver)
+    # UTF-8 with BOM：记事本在 Win7 / 老版本上也能认出编码；
+    # 行尾统一成 CRLF：Win7 的记事本不认裸 LF，会把整份说明显示成一行。
+    body = ("\ufeff" + txt).replace("\r\n", "\n").replace("\n", "\r\n")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         z.write(EXE, "hulai.exe")
-        z.write(ENGINE_EXE, "engine/Duffish3_bmi2.exe")
-        z.write(NNUE, "engine/xiangqi-agg20260512.nnue")
-        # UTF-8 with BOM：记事本在 Win7 / 老版本上也能认出编码
-        z.writestr("使用说明.txt", ("\ufeff" + txt).encode("utf-8"))
+        z.writestr("使用说明.txt", body.encode("utf-8"))
 
-    size = out.stat().st_size / 1024 / 1024
-    print("打包完成 %s  (%.1f MB)" % (out, size))
+    mb = out.stat().st_size / 1024 / 1024
+    print("打包完成 %s  (%.2f MB)" % (out, mb))
     with zipfile.ZipFile(out) as z:
         for info in z.infolist():
             print("  %-40s %10d" % (info.filename, info.file_size))

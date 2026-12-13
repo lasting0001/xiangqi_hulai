@@ -4,8 +4,13 @@
 // 查找优先级（先命中先用）：
 //   1. 环境变量 XIANGQI_ENGINE_EXE / XIANGQI_ENGINE_DIR / XIANGQI_DATA_DIR
 //   2. exe 同级目录 —— 想换引擎/换先验表，直接改这里，不必重新编译
-//        <exe>/engine/、<exe>/引擎/Duffish3/、<exe>/引擎/
+//        <exe>/engine/、<exe>/引擎/Pikafish传统版/、<exe>/引擎/Duffish3/、<exe>/引擎/
 //   3. 打包内置资源（/resource: 嵌进来的引擎），首次运行解到 %LOCALAPPDATA% 缓存
+//
+// 单文件版（v2.1.0 起）：发布包里只有 hulai.exe 一个文件。引擎是 Pikafish 传统版
+// ——它的 NNUE 权重编译进了自己的 exe，所以「引擎 + 权重」只占一个文件，
+// 整个发布包才能真正是一个 exe。旧包（exe + engine/Duffish3 + .nnue）仍然照常工作：
+// 同级目录存在引擎时优先用同级的，内置的那份只作兜底。
 //
 // 与 Python 版的差异：C# 版没有 PyInstaller 的"引导进程 + 真身进程"两段式，
 // 所以不需要 xq/watchdog.py 的父进程看门狗；子进程回收靠 Job Object 就够了。
@@ -21,8 +26,20 @@ namespace Hulai
 {
     internal static class Win
     {
-        public const string EngineExeName = "Duffish3_bmi2.exe";
-        public static readonly string[] EngineDirNames = new string[] { "引擎/Duffish3", "引擎", "engine" };
+        /// <summary>内置引擎在资源里的文件名（发布包唯一那个 exe 的解包名）。</summary>
+        public const string EmbeddedEngineName = "pikafish.exe";
+
+        /// <summary>同级目录探测用的已知引擎名，按优先级排列。</summary>
+        public static readonly string[] EngineExeNames = new string[]
+        {
+            EmbeddedEngineName, "Pikafish传统版.exe", "Pikafish.exe",
+            "Duffish3_bmi2.exe", "Duffish3.exe"
+        };
+
+        public static readonly string[] EngineDirNames = new string[]
+        {
+            "engine", "引擎/Pikafish传统版", "引擎/Duffish3", "引擎"
+        };
 
         // ---------------- 路径 ----------------
         public static string ExePath()
@@ -73,8 +90,10 @@ namespace Hulai
             try
             {
                 if (!Directory.Exists(dir)) return false;
-                if (File.Exists(Path.Combine(dir, EngineExeName))) return true;
-                if (File.Exists(Path.Combine(dir, "Duffish3.exe"))) return true;
+                for (int i = 0; i < EngineExeNames.Length; i++)
+                {
+                    if (File.Exists(Path.Combine(dir, EngineExeNames[i]))) return true;
+                }
                 return false;
             }
             catch (Exception)
@@ -122,7 +141,7 @@ namespace Hulai
             string env = Environment.GetEnvironmentVariable("XIANGQI_ENGINE_DIR");
             if (!string.IsNullOrEmpty(env) && HasKnownExe(env)) return env;
 
-            // 第一轮：已知文件名（Duffish3_bmi2.exe / Duffish3.exe），18 次 stat
+            // 第一轮：已知文件名（pikafish.exe / Pikafish传统版.exe / Duffish3*.exe），纯 stat
             string dir = AppDir();
             for (int up = 0; up < 3 && !string.IsNullOrEmpty(dir); up++)
             {
@@ -162,10 +181,11 @@ namespace Hulai
             string dir = EngineDir();
             if (dir != null)
             {
-                string preferred = Path.Combine(dir, EngineExeName);
-                if (File.Exists(preferred)) return preferred;
-                string alt = Path.Combine(dir, "Duffish3.exe");
-                if (File.Exists(alt)) return alt;
+                for (int i = 0; i < EngineExeNames.Length; i++)
+                {
+                    string cand = Path.Combine(dir, EngineExeNames[i]);
+                    if (File.Exists(cand)) return cand;
+                }
                 try
                 {
                     string[] exes = Directory.GetFiles(dir, "*.exe");
@@ -188,7 +208,7 @@ namespace Hulai
             if (!string.IsNullOrEmpty(env) && File.Exists(env)) return env;
             string dir = EngineDir(false);
             if (dir != null) return dir;
-            return HasResource("Duffish3_bmi2.exe") ? "embedded（首次运行解包到 %LOCALAPPDATA%）" : "(未找到)";
+            return HasResource(EmbeddedEngineName) ? "embedded " + EmbeddedEngineName + "（首次运行解包到 %LOCALAPPDATA%）" : "(未找到)";
         }
 
         // ---------------- 内置资源 ----------------
@@ -269,10 +289,15 @@ namespace Hulai
 
         private static string ExtractEmbeddedEngine()
         {
+            if (HasResource(EmbeddedEngineName))
+            {
+                // Pikafish 传统版：NNUE 权重在它自己的 exe 里，解出来一个文件就能跑
+                return ExtractResource(EmbeddedEngineName, EmbeddedEngineName);
+            }
             if (!HasResource("Duffish3_bmi2.exe")) return null;
             string exe = ExtractResource("Duffish3_bmi2.exe", "Duffish3_bmi2.exe");
             if (exe == null) return null;
-            // NNUE 权重与引擎同目录，引擎自己会按相对路径找
+            // 分离版引擎的权重必须和 exe 同目录（引擎自己按相对路径找）
             ExtractResource("xiangqi-agg20260512.nnue", "xiangqi-agg20260512.nnue");
             return exe;
         }
