@@ -44,7 +44,7 @@ namespace Hulai
     internal sealed class Sampler
     {
         public const string Name = "hulai";
-        public const string Version = "2.0.7";
+        public const string Version = "2.0.8";
         public const string Author = "xiangqi_hulai";
 
         // 握手必须在 GUI 的超时窗口内回，所以重活全部丢到后台线程
