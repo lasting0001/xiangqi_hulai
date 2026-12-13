@@ -4,15 +4,7 @@
 
 它不追求最强。它学的是 3.7 万局大师比赛的走法分布，每落一子，都在「棋谱先验」和「引擎打分」之间摇一次温度骰子——所以它会犹豫、会走缓着、会挑一条不是最优但很像人的路。
 
-![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)
-
-
-
-![Release](https://img.shields.io/github/v/release/lasting0001/xiangqi_hulai?label=release)
-
-![Platform](https://img.shields.io/badge/platform-Windows%207%2B-lightgrey)
-
-![Protocol](https://img.shields.io/badge/protocol-UCI%20%2F%20UCCI-2f855a)
+![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg) ![Release](https://img.shields.io/github/v/release/lasting0001/xiangqi_hulai?label=release) ![Platform](https://img.shields.io/badge/platform-Windows%207%2B-lightgrey) ![Protocol](https://img.shields.io/badge/protocol-UCI%20%2F%20UCCI-2f855a)
 
 主程序就一个 exe（0.9 MB，先验表已内嵌），不需要 Python、不需要 .NET SDK、不需要 VC++ 运行库。丢进兵河五四、鲨鱼、P象棋、天机或任何 UCI/UCCI 棋软就能下。
 
