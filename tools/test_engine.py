@@ -15,7 +15,7 @@
     重复禁令（RepeatBan）、历史重建（全量 moves / 仅 FEN / 单步推断 / 悔棋）、
     将死局面回 0000、垃圾命令容错、协议流纯净度、
     连续 80 手对局、40 次快速连发、Hash/Level/Seed/Temperature 选项、
-    时间控制（movetime 预算、随机抖动、数值保护、深度兜底、wtime 折算、
+    时间控制（movetime 预算、随机抖动、数值保护、到点截断、wtime 折算、
     补齐中 stop、无预算不补齐）、
     退出码、无残留引擎进程、工作目录无关、中文路径、单实例/双实例、无 Python 依赖。
 """
@@ -239,7 +239,7 @@ def t_option_defaults(e):
     expect = {
         "Hash": ("spin", "64", "1", "4096"),
         "Threads": ("spin", "1", "1", "32"),
-        "Depth": ("spin", "8", "2", "16"),
+        "Depth": ("spin", "8", "1", "64"),
         "MultiPV": ("spin", "16", "2", "32"),
         "Level": ("spin", "2", "1", "3"),
         "Temperature": ("spin", "100", "10", "1000"),
@@ -1239,19 +1239,36 @@ def t_time_clamp(e):
     return f"下界 50->{ms:.0f}ms、负抖动->{ms2:.0f}ms、上界 target=30000 且 stop {dt:.0f}ms"
 
 
-def t_time_depth_fallback(e):
+def t_time_cutoff(e):
+    """v2.2.0：不再"预算装不下就预先降深度"，改成到点截断。
+
+    Depth 16 + movetime 150：以前会先把 Depth 一路压到 4 再搜（info depth 4），
+    现在按 16 层搜、到点发 stop，用已经算完的那一层出分——既守住棋软的计时线，
+    又不再偷偷削棋力。同时验 go depth N 不被夹到 16（稀疏残局里 depth 20 很快）。
+    """
     e.send("ucinewgame")
     e.sync()
     e.send("setoption name Depth value 16")
     e.send("position startpos")
-    mv, ms, got = go_ms(e, "go movetime 400")
+    mv, ms, got = go_ms(e, "go movetime 150")
     assert mv in legal_moves(START_FEN), f"返回 {mv} 非法"
-    assert ms <= 400 + 300, f"movetime 400 用了 {ms:.0f}ms，A 兜底失效"
+    assert ms <= 150 + 40, f"movetime 150 用了 {ms:.0f}ms，会踩 GUI 的计时线"
     info = [l for l in got if l.startswith("info depth")]
     assert info, "缺 info depth 行"
     d = int(info[0].split()[2])
-    assert d < 16, f"预算装不下却没降深度: depth {d}"
-    return f"Depth 16 + 400ms 预算 -> depth {d}，实耗 {ms:.0f}ms"
+    assert d < 16, f"预算明显不够却报满 depth {d}，这是虚报不是截断"
+    assert d >= 6, f"depth 被预先降到 {d}，已经不是「到点截断」了"
+
+    sparse = "3k5/9/9/9/9/9/9/9/9/4K4 w - - 0 1"
+    e.send(f"position fen {sparse}")
+    mv2, ms2, got2 = go_ms(e, "go depth 20", 90)
+    assert mv2 in legal_moves(sparse), f"返回 {mv2} 非法"
+    info2 = [l for l in got2 if l.startswith("info depth")]
+    assert info2, "缺 info depth 行"
+    d2 = int(info2[0].split()[2])
+    assert d2 >= 20, f"go depth 20 仍被夹到 {d2}"
+    return (f"movetime 150 -> 截断在 depth {d}（{ms:.0f}ms）；"
+            f"go depth 20 -> 真跑完 {d2} 层（{ms2:.0f}ms）")
 
 
 def t_time_wtime(e):
@@ -1446,7 +1463,7 @@ def main():
     run("movetime 预算", with_engine(t_time_movetime))
     run("随机抖动", with_engine(t_time_jitter))
     run("时长数值保护", with_engine(t_time_clamp))
-    run("深度兜底", with_engine(t_time_depth_fallback))
+    run("到点截断", with_engine(t_time_cutoff))
     run("wtime 折算", with_engine(t_time_wtime))
     run("补齐中 stop", with_engine(t_time_stop_during_pad))
     run("无预算不补齐", with_engine(t_time_no_budget))

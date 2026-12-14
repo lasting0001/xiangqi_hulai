@@ -39,12 +39,14 @@ namespace Hulai
         public int Cp;
         public int? Mate;
         public double P;
+        /// <summary>实际搜到的层数（到点截断时可能小于配置的 Depth）。</summary>
+        public int Depth;
     }
 
     internal sealed class Sampler
     {
         public const string Name = "hulai";
-        public const string Version = "2.1.0";
+        public const string Version = "2.2.0";
         public const string Author = "xiangqi_hulai";
 
         // 握手必须在 GUI 的超时窗口内回，所以重活全部丢到后台线程
@@ -70,8 +72,11 @@ namespace Hulai
         private const int PadGuardMinMs = 20;
         private const int PadGuardMaxMs = 200;
 
-        private const int MinDepth = 4;
-        private const double BudgetSafety = 0.9;
+        // v2.2.0：深度不再被"预算"压低。下限只挡 0 / 负数，上限 64 是个理智值
+        // （象棋里没有哪个局面在 64 层前就"搜不完还算得动"，超了只是耗电）。
+        private const int MinDepth = 1;
+        private const int MaxDepth = 64;
+
         private const int ThinkMinMs = 100;
         private const int ThinkMaxMs = 30000;
         private const int MaxDeltaCp = 300;
@@ -100,7 +105,7 @@ namespace Hulai
         {
             new OptionDef("Hash", "spin", "64", 1, 4096, true),
             new OptionDef("Threads", "spin", "1", 1, 32, true),
-            new OptionDef("Depth", "spin", "8", 2, 16, true),
+            new OptionDef("Depth", "spin", "8", 1, 64, true),
             new OptionDef("MultiPV", "spin", "16", 2, 32, true),
             new OptionDef("Level", "spin", "2", 1, 3, true),
             new OptionDef("Temperature", "spin", "100", 10, 1000, true),
@@ -572,16 +577,6 @@ namespace Hulai
             if (budget > cap) budget = cap;
             int r = (int)budget;
             return Math.Max(5, r);
-        }
-
-        /// <summary>A 兜底：估出来会超预算就一路压低深度。</summary>
-        private int DepthForBudget(int want, int budget)
-        {
-            double lim = budget * BudgetSafety;
-            int mpv = Math.Max(2, OptInt("MultiPV"));
-            int d = want;
-            while (d > MinDepth && EstMs(d, mpv) > lim) d--;
-            return d;
         }
 
         /// <summary>
@@ -1172,7 +1167,11 @@ namespace Hulai
 
             double tEng = Clock.NowMs();
             List<Candidate> cands = eng.Analyse(bd.ToFen(), depth, OptInt("MultiPV"), cancel, null, analyseDeadlineMs);
-            if (cancel == null || !cancel.IsSet) NoteCost(depth, Clock.NowMs() - tEng);
+            // 到点截断的那次不进标定表：它记下的是"半截耗时"，会把 Cost 表带偏，
+            // 进而把下一次无预算那步的宽限估错。
+            if ((cancel == null || !cancel.IsSet) && !eng.Truncated) NoteCost(depth, Clock.NowMs() - tEng);
+            res.Depth = 0;
+            for (int i = 0; i < cands.Count; i++) if (cands[i].Depth > res.Depth) res.Depth = cands[i].Depth;
 
             List<Candidate> kept = new List<Candidate>();
             for (int i = 0; i < cands.Count; i++)
@@ -1318,8 +1317,10 @@ namespace Hulai
                     int v;
                     if (int.TryParse(toks[i + 1], out v))
                     {
-                        if (v < 2) v = 2;
-                        if (v > 16) v = 16;
+                        // v2.2.0：棋软要多少深度就搜多少深度，只挡 0/负数。
+                        // 以前这里把 go depth N 夹到 [2,16]，等于偷偷替棋软降强度。
+                        if (v < MinDepth) v = MinDepth;
+                        if (v > MaxDepth) v = MaxDepth;
                         depth = v;
                         explicitDepth = true;
                     }
@@ -1352,17 +1353,9 @@ namespace Hulai
                 }
             }
 
+            // v2.2.0：不再"预算装不下就降深度"。深度只由棋软/配置决定，
+            // 时间是靠"到点截断"守的（Analyse 到 target 就发 stop，用已完成的那一层出分）。
             int? budget = (explicitDepth || waitMode != null) ? (int?)null : MoveBudget(times);
-            if (budget.HasValue)
-            {
-                int fit = DepthForBudget(depth, budget.Value);
-                if (fit < depth)
-                {
-                    Log.Write("预算 " + budget.Value + "ms 装不下 depth " + depth
-                              + "（估 " + F0(EstMs(depth, OptInt("MultiPV"))) + "ms），降到 " + fit);
-                    depth = fit;
-                }
-            }
             double? target = PadTarget(budget);
 
             HaltSearch();
@@ -1465,8 +1458,26 @@ namespace Hulai
 
                 int initWait = GoInitWaitMs;
                 if (budget.HasValue && budget.Value < initWait) initWait = Math.Max(800, budget.Value);
-                double analyseDeadline = hardMs > 0 ? hardMs - (Clock.NowMs() - t0) : 0;
-                if (hardMs > 0 && analyseDeadline < 500) analyseDeadline = 500;
+                // 有预算：分析到 target 就收手（到点截断），深度按配置来，不再预先压低。
+                // 没预算：用标定表估个宽松上限，引擎卡死也绝不让 GUI 干等。
+                double analyseDeadline = 0;
+                if (target.HasValue)
+                {
+                    analyseDeadline = target.Value - (Clock.NowMs() - t0);
+                }
+                else if (hardMs > 0)
+                {
+                    analyseDeadline = hardMs - (Clock.NowMs() - t0);
+                    if (analyseDeadline < 500) analyseDeadline = 500;
+                }
+                // 硬上限（含 HULAI_TEST_HARD_MS 强制值）永远优先：它比 target 早就在此收手，
+                // 剩下的交给 watchdog 与补齐——这也是「到点必有 bestmove」那条不变量的落点。
+                if (hardMs > 0)
+                {
+                    double cap = hardMs - (Clock.NowMs() - t0);
+                    if (analyseDeadline <= 0 || cap < analyseDeadline) analyseDeadline = cap;
+                }
+                if (analyseDeadline < 1.0) analyseDeadline = 1.0;
                 r = SampleMove(depth, Cancel, initWait, analyseDeadline);
             }
             catch (Exception e)
@@ -1502,13 +1513,16 @@ namespace Hulai
                 return;
             }
 
+            // v2.2.0：报实际搜到的那一层。配置 16 层、预算只够 11 层时如实写 11，
+            // 不拿"配置深度"冒充成绩（以前降深度后这里写的就是降完的值，看不出区别）。
+            int shown = r.Depth > 0 ? r.Depth : depth;
             if (r.Mate.HasValue)
             {
-                Stdio.Out("info depth " + depth + " score mate " + r.Mate.Value + " pv " + r.Move);
+                Stdio.Out("info depth " + shown + " score mate " + r.Mate.Value + " pv " + r.Move);
             }
             else
             {
-                Stdio.Out("info depth " + depth + " score cp " + r.Cp + " pv " + r.Move);
+                Stdio.Out("info depth " + shown + " score cp " + r.Cp + " pv " + r.Move);
             }
 
             string b0;

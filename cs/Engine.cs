@@ -61,6 +61,9 @@ namespace Hulai
         private const double StartTimeoutSec = 15.0;
         private const double SyncTimeoutSec = 15.0;
 
+        /// <summary>到点截断后，发 stop 到拿 bestmove 的收尾窗口。</summary>
+        private const double StopDrainMs = 2000.0;
+
         public string Exe;
         public string Cwd;
         public int HashMb;
@@ -76,6 +79,10 @@ namespace Hulai
         /// <summary>最近一次分析里引擎给出的首选着。搜索卡住时 watchdog 拿它兜底，
         /// 比"随便挑一个合法着"强得多。</summary>
         public volatile string LastBest;
+
+        /// <summary>最近一次 Analyse 是不是"到点截断"结束的（发过 stop、只算完前几层）。
+        /// 调用方据此决定要不要把这次耗时记进标定表、要不要如实报 depth。</summary>
+        public volatile bool Truncated;
 
         private int wantMpv;
         private Process proc;
@@ -349,8 +356,9 @@ namespace Hulai
         /// <summary>
         /// 返回按引擎排名排序的候选。canceller 置位后会向引擎发 stop，
         /// 用当前已有候选尽快收尾；searchmoves 限定根节点候选集合（用于重复禁令重搜）。
-        /// deadlineMs &gt; 0 时用它做整段分析的硬上限（从进入本函数算起），
-        /// 避免引擎卡死时静默几十秒——GUI 那点耐心远小于默认的 60 秒。
+        /// deadlineMs &gt; 0 时是"到点截断"的时刻（从进入本函数算起）：到点发 stop，
+        /// 拿引擎已经算完的那一层出分。v2.2.0 起时间由这里守，不再靠预先降深度省时间；
+        /// 引擎彻底卡死时读超时仍然兜底（重启管道），GUI 不会静默几十秒。
         /// </summary>
         public List<Candidate> Analyse(string fen, int depth, int multipv, Canceller canceller,
                                        List<string> searchmoves, double deadlineMs)
@@ -364,6 +372,7 @@ namespace Hulai
             }
             Send(go);
 
+            Truncated = false;
             double budget = deadlineMs > 0 ? deadlineMs : Timeout * 1000.0;
             double deadline = Clock.NowMs() + budget;
             LastBest = null;
@@ -372,32 +381,44 @@ namespace Hulai
 
             while (true)
             {
-                if (canceller != null && canceller.IsSet && !stopped)
+                if (!stopped)
                 {
-                    stopped = true;
-                    try
+                    bool cancel = canceller != null && canceller.IsSet;
+                    // 到点截断：深度按配置搜，时间到就收手，用已完成的那层结果
+                    bool timeUp = deadlineMs > 0 && Clock.NowMs() >= deadline;
+                    if (cancel || timeUp)
                     {
-                        Send("stop");
+                        stopped = true;
+                        Truncated = timeUp && !cancel;
+                        try
+                        {
+                            Send("stop");
+                        }
+                        catch (Exception)
+                        {
+                        }
+                        deadline = Clock.NowMs() + StopDrainMs;
                     }
-                    catch (Exception)
-                    {
-                    }
-                    deadline = Clock.NowMs() + 2000.0;
                 }
                 string line;
                 try
                 {
-                    line = ReadLine(deadline, canceller != null ? 20 : 1000);
+                    // 没在收尾时按 100ms 切片读：这样"到点"最迟 100ms 内就能被发现并发出 stop，
+                    // 而不是等到引擎下一次吐 info 才发现时间已经用光。
+                    double slice = stopped ? deadline : Math.Min(deadline, Clock.NowMs() + 100.0);
+                    line = ReadLine(slice, stopped && canceller != null ? 20 : 100);
                 }
                 catch (TimeoutException)
                 {
                     if (stopped)
                     {
-                        // 引擎没回 bestmove：重启一条干净管道，防止污染下一次分析
+                        // 发过 stop 还等不到 bestmove：重启一条干净管道，防止污染下一次分析
                         Restart();
                         break;
                     }
-                    throw;
+                    if (Clock.NowMs() < deadline) continue;   // 只是切片到期
+                    if (deadlineMs > 0) continue;             // 到点截断：下一轮顶部发 stop
+                    throw new TimeoutException("engine read timeout");
                 }
                 if (line.StartsWith("bestmove")) break;
                 if (line.IndexOf(" score ", StringComparison.Ordinal) < 0) continue;
